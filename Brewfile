@@ -87,7 +87,6 @@ brew "lsd"
 brew "luarocks"
 brew "luv"
 brew "md2pdf"
-brew "mise" # toolchain (bun, ruby) for building the Sol fork — see setup-sol
 brew "ncurses"
 brew "neovim", args: ["HEAD"]
 brew "netpbm"
@@ -157,8 +156,5 @@ cask "hammerspoon"
 cask "karabiner-elements"
 cask "neovide-app"
 cask "ngrok"
-# Kyle's Macs build the avegancafe/sol fork instead (setup-sol in
-# bin/bootstrap.d/30-dev.bash); bin/juliet-sol-fork-host decides which.
-cask "sol" unless system(File.join(ENV.fetch("JULIET_DIR", File.expand_path("~/.config/Juliet")), "bin/juliet-sol-fork-host"))
 cask "visual-studio-code"
 cask "vlc", args: { appdir: "/Applications" }
