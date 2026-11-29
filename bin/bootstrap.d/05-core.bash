@@ -150,8 +150,52 @@ stow-override-ignores() {
   done
 }
 
+# Older installs stowed ~/.claude before it existed, so stow folded it into one
+# link to symlinked/home/.claude — and every byte Claude Code writes (history,
+# sessions, caches, the generated settings.json) then landed in the repo. Turn
+# that link back into a real directory: move everything but the tracked mods/
+# out of the repo by rename (same filesystem, nothing copied or deleted), then
+# let the mods unfold below and stow link only what Juliet tracks.
+unfold-claude-dir() {
+  local repo_claude="$HOME/.config/Juliet/symlinked/home/.claude"
+  [[ -L ~/.claude && "$(readlink -f ~/.claude)" == "$(readlink -f "$repo_claude")" ]] || return 0
+  substep "Moving ~/.claude out of the Juliet repo (it was one stow link into symlinked/)..."
+  local running
+  running="$(pgrep -lx 'claude|Claude' || true)"
+  if [[ -n "$running" ]]; then
+    bootstrap_error "Claude is running, and it writes into ~/.claude — left ~/.claude as it was." \
+      "Quit every Claude session and the Claude app, then re-run: juliet-bootstrap" \
+      "Still running: $(tr '\n' ' ' <<<"$running")"
+    return 1
+  fi
+  local staging="$HOME/.claude.migrating" entry
+  if [[ -e "$staging" ]]; then
+    bootstrap_error "$staging already exists (an earlier move stopped partway)." \
+      "Compare it with $repo_claude, move it aside, then re-run: juliet-bootstrap"
+    return 1
+  fi
+  mkdir "$staging" || { bootstrap_error "Could not create $staging"; return 1; }
+  while IFS= read -r -d '' entry; do
+    [[ "$(basename "$entry")" == mods ]] && continue
+    if ! mv "$entry" "$staging/"; then
+      bootstrap_error "Could not move $entry into $staging — stopped; nothing was deleted." \
+        "Move the rest of $repo_claude (except mods/) into $staging by hand, then:" \
+        "unlink ~/.claude && mv $staging ~/.claude"
+      return 1
+    fi
+  done < <(find "$repo_claude" -mindepth 1 -maxdepth 1 -print0)
+  if ! { unlink ~/.claude && mv "$staging" ~/.claude; }; then
+    bootstrap_error "Could not swap $staging in for the ~/.claude link" \
+      "Finish by hand: unlink ~/.claude && mv $staging ~/.claude"
+    return 1
+  fi
+  # shellcheck disable=SC2088  # a literal ~ is what the message means
+  notice "~/.claude is now a real directory; the repo keeps only the tracked mods"
+}
+
 symlink-dotfiles() {
   substep "Symlinking dotfiles..."
+  unfold-claude-dir
   mkdir ~/.claude 2>/dev/null || true
   # Keep ~/.config/opencode a real dir so stow file-links only our tracked
   # content (commands/, plugins/) into it; opencode writes node_modules/
