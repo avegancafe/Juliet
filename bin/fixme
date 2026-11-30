@@ -8,11 +8,12 @@
 #                       repeat to join files in order (empty values are skipped)
 #   note                free-text hint passed along to Claude, e.g. `fixme the brew step failed`
 #
-# Works in cmux, Rex, and Ghostty on macOS. In Ghostty on Linux, press
-# super+ctrl+shift+f at a prompt instead (it runs fixme with this pane's
-# scrollback; that also works on macOS). Claude opens in a split to the right,
-# except in Ghostty on Linux, where it opens in a new window (niri puts it in
-# the next column) since Ghostty's GTK build can't split from a script.
+# Works in cmux, Rex, and Ghostty on macOS. In Rex and Ghostty you can also
+# press super+ctrl+shift+f at a prompt (after typing an optional note) to run
+# fixme on that pane; in Ghostty on Linux that key is the only way. Claude
+# opens in a split to the right, except in Ghostty on Linux, where it opens in
+# a new window (niri puts it in the next column) since Ghostty's GTK build
+# can't split from a script.
 set -euo pipefail
 
 lines=5000
@@ -25,7 +26,7 @@ while [[ $# -gt 0 ]]; do
     --scrollback) scrollback+=("${2:?--scrollback needs a file}"); shift 2 ;;
     --scrollback=) shift ;;
     --scrollback=*) scrollback+=("${1#*=}"); shift ;;
-    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) note+=("$1"); shift ;;
   esac
 done
