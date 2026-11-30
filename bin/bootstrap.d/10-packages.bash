@@ -251,6 +251,13 @@ BREW_BUNDLE_LOG=""
 # prompt hidden under the spinner would just hang.
 run-brew-bundle() {
   local brewfile="$JULIET_BREWFILE"
+  # `brew bundle` upgrades what the Brewfile names by default, but only runs
+  # when `brew bundle check` fails, and that check reads third-party taps from
+  # their local clones, which nothing refreshes (core packages come from the
+  # always-fresh JSON API). A new release in a tap (avegancafe/tap/claude-orb)
+  # would never count as outdated, so refresh the taps first.
+  spin "Updating Homebrew and taps..." brew update --quiet \
+    || warn "brew update failed — packages from taps may not upgrade this run."
   substep "Checking Brewfile..."
   if brew bundle check --file "$brewfile" &> /dev/null; then
     unchanged "everything installed"
