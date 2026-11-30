@@ -360,12 +360,34 @@ extension-overrides() {
 # ships in its `config` package, so stow-package derives each package's ignore
 # from the target (see stow-override-ignores).
 prepare-extension-overrides() {
-  local src target rel pkg parent
+  local src target rel pkg parent root
   while IFS=$'\t' read -r src target rel pkg; do
     EXTENSION_OVERRIDE_TARGETS+=("$target")
     parent=$(dirname "$target")
+    [[ "$pkg" == home ]] && root="$HOME" || root="$HOME/.config"
+    unfold-juliet-ancestor "$parent" "$root"
     [[ -e "$parent" ]] || mkdir -p "$parent"
   done < <(extension-overrides 2> /dev/null)
+}
+
+# A folder stow linked whole before an override existed for a file in it
+# (e.g. ~/.config/autostart → Juliet) would make link-extension-overrides skip
+# that override forever. Replace the outermost such link between $1 and the
+# target root $2 with a real directory; stow (which runs next) then links
+# Juliet's files inside it one by one. Only links into Juliet's symlinked/
+# tree are touched: they are stow's own and hold nothing outside the repo.
+unfold-juliet-ancestor() {
+  local dir="$1" root="$2" fold="" stow_real
+  stow_real=$(cd "$JULIET_DIR/symlinked" && pwd -P)
+  while [[ "$dir" == "$root/"* ]]; do
+    if [[ -L "$dir" && "$(readlink -f "$dir")/" == "$stow_real/"* ]]; then
+      fold="$dir"
+    fi
+    dir=$(dirname "$dir")
+  done
+  [[ -n "$fold" ]] || return 0
+  rm "$fold" && mkdir "$fold" \
+    && notice "Unfolded ~/${fold#"$HOME/"} (was one link into Juliet) so extension overrides can live in it."
 }
 
 # After stowing: link each override into place. Skips any target whose parent
