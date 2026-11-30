@@ -14,11 +14,14 @@ category claude rlog "🤖 Setting up Claude..." "Set up Claude?" \
 # layers (Juliet, a work extension, a personal one) to each add plugins.
 #
 # Claude Code writes to this file (plugin toggles, /config). Those edits are no
-# longer committed anywhere: bootstrap remembers a hash of what it last wrote
-# and, when the file has changed since, says which keys and asks before
-# replacing it. Move the change into the layer it belongs in first.
+# longer committed anywhere: bootstrap remembers a hash and a copy of what it
+# last wrote. When the file has changed since, it backs the file up, names the
+# keys that differ from that copy, and regenerates without asking. A prompt
+# here blocked -y runs, and a "keep" answer quietly withheld every new layer
+# change too. To keep an edit, move it into the layer it belongs in.
 CLAUDE_SETTINGS="$HOME/.claude/settings.json"
 CLAUDE_SETTINGS_HASH="$HOME/.local/state/juliet/claude-settings.sha256"
+CLAUDE_SETTINGS_LAST="$HOME/.local/state/juliet/claude-settings.last.json"
 # shellcheck disable=SC2016  # jq program, not shell
 CLAUDE_SETTINGS_MERGE='
   def uniq: reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end);
@@ -99,24 +102,23 @@ setup-claude-settings() {
     last=$(cat "$CLAUDE_SETTINGS_HASH" 2> /dev/null || true)
     # Pre-generation machines have no hash: their file was the stowed one.
     if [[ -n "$last" && "$current" != "$last" && "${CLAUDE_SETTINGS_PRE_HASH:-$current}" != "$last" ]]; then
-      local keys
-      keys=$(jq -rn --slurpfile a "$CLAUDE_SETTINGS" --slurpfile b "$out" \
-        '[($a[0] + $b[0]) | keys[] | select($a[0][.] != $b[0][.])] - ["feedbackSurveyState"] | join(", ")')
-      # shellcheck disable=SC2088
-      warn "~/.claude/settings.json was changed outside Juliet (keys: ${keys:-?}). Regenerating drops those changes."
-      warn "Keep one by adding it to etc/claude/settings.json, an extension's claude/settings.json, or ~/.config/local/claude/settings.json."
-      if ! gum-confirm "Replace ~/.claude/settings.json anyway?"; then
-        rm -f "$out"
-        skip "kept the edited file"
-        return 0
+      # Diff against what Juliet last wrote, not the new merge: a layer change
+      # since then (a new plugin in an extension) isn't a hand edit.
+      local keys="unknown (no copy of the last write yet)"
+      if [[ -f "$CLAUDE_SETTINGS_LAST" ]]; then
+        keys=$(jq -rn --slurpfile a "$CLAUDE_SETTINGS" --slurpfile b "$CLAUDE_SETTINGS_LAST" \
+          '[($a[0] + $b[0]) | keys[] | select($a[0][.] != $b[0][.])] - ["feedbackSurveyState"] | join(", ")' 2> /dev/null)
       fi
       cp "$CLAUDE_SETTINGS" "$CLAUDE_SETTINGS.pre-juliet.bak"
-      notice "Previous file saved as ~/.claude/settings.json.pre-juliet.bak"
+      # shellcheck disable=SC2088
+      warn "~/.claude/settings.json was changed outside Juliet (keys: ${keys:-?}); regenerated it, previous file saved as ~/.claude/settings.json.pre-juliet.bak."
+      warn "Keep a change by adding it to etc/claude/settings.json, an extension's claude/settings.json, or ~/.config/local/claude/settings.json."
     fi
   fi
   mv -f "$out" "$CLAUDE_SETTINGS"
   chmod 644 "$CLAUDE_SETTINGS"
   claude-settings-hash "$CLAUDE_SETTINGS" > "$CLAUDE_SETTINGS_HASH"
+  cp "$CLAUDE_SETTINGS" "$CLAUDE_SETTINGS_LAST"
 }
 
 # claude-statusline renders the Claude Code status line (the `statusLine` block
