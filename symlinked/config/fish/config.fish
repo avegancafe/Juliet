@@ -49,3 +49,9 @@ fish_add_path "$HOME/.opencode/bin"
 
 # Claude Code Subagent Model
 set -gx CLAUDE_CODE_SUBAGENT_MODEL opus
+
+# J2 Initializers
+for file in ~/workspace/dev-env/initializers/fish/*; source $file; end
+
+# J2 Man Pages
+set -gx MANPATH "$HOME/.local/share/man" $MANPATH
