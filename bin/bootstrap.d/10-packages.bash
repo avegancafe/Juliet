@@ -137,6 +137,17 @@ trust-brewfile-entries() {
     tap="${name%/*}"
     grep -qF "\"$name\"" <<< "$already" && continue
     grep -qF "\"$tap\"" <<< "$already" && continue
+    # A tap name can alias a repo under another owner (fw-ai/firectl clones
+    # fw-ai-external/homebrew-firectl), and brew records trust under the
+    # canonical form, so check the tap's real remote before granting again.
+    local remote canon
+    remote=$(git -C "$(brew --repo "$tap" 2> /dev/null)" remote get-url origin 2> /dev/null) || remote=""
+    if [[ -n "$remote" ]]; then
+      canon=$(sed -E 's#^.*github\.com[/:]##; s#\.git$##; s#/homebrew-#/#' <<< "$remote")
+      grep -qF "\"$remote/${name##*/}\"" <<< "$already" && continue
+      grep -qF "\"$canon/${name##*/}\"" <<< "$already" && continue
+      grep -qF "\"$canon\"" <<< "$already" && continue
+    fi
     substep "Trusting $name (third-party tap)..."
     brew trust "$flag" "$name" \
       || bootstrap_error "Failed to trust $name." \
