@@ -62,7 +62,7 @@ prune-undeclared-taps() {
 
     # A package that MOVED taps is the one case `brew untap` can't classify:
     # the cask cmux migrated from manaflow-ai/cmux to homebrew/cask, and the
-    # formula firectl from fw-ai-external/firectl to fw-ai/firectl, so no
+    # formula firectl from fw-ai/firectl to fw-ai-external/firectl, so no
     # installed full name matches the old tap's name anymore — but untap still
     # matches the installed package by bare name, loads the tap's stale copy to
     # check whether it's installed (which the trust gate refuses, even with
@@ -137,7 +137,7 @@ trust-brewfile-entries() {
     tap="${name%/*}"
     grep -qF "\"$name\"" <<< "$already" && continue
     grep -qF "\"$tap\"" <<< "$already" && continue
-    # A tap name can alias a repo under another owner (fw-ai/firectl clones
+    # A tap name can alias a repo under another owner (fw-ai/firectl once cloned
     # fw-ai-external/homebrew-firectl), and brew records trust under the
     # canonical form, so check the tap's real remote before granting again.
     local remote canon
