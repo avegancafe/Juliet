@@ -13,11 +13,11 @@ set -gx PATH "$HOME/.cargo/bin" $PATH
 set -gx PATH $PATH "$HOME/.foundry/bin"
 set -gx PATH $PATH "$HOME/.fly/bin"
 set -gx PATH "/opt/homebrew/opt/go@1.20/bin" $PATH
-# Guarded: env.fish runs before nodenv init, so this hits Homebrew npm; if that
-# node is broken (e.g. a dylib bump), don't abort startup or prepend a bare /bin.
-if command -q npm; and set -l npm_prefix (npm config get prefix 2>/dev/null); and test -n "$npm_prefix"
-    set -gx PATH $npm_prefix/bin $PATH
-end
+# Keep Homebrew's bin ahead of the /usr/local/bin prepended above (Docker Desktop,
+# python.org and GPG Suite put older copies there). A `(npm config get prefix)/bin`
+# line used to do this as a side effect, forking node on every shell (~140ms, ~580ms
+# when many shells start at once). Global npm bins come from ~/.nodenv/shims.
+set -q HOMEBREW_PREFIX; and set -gx PATH $HOMEBREW_PREFIX/bin $PATH
 set -gx PATH "$HOME/.config/Juliet/bin" $PATH
 set -gx PATH "$HOME/.config/Juliet/bin/git-hoard/bin" $PATH
 set -gx PATH /usr/local/games/bin $PATH
@@ -29,18 +29,24 @@ set -gx EDITOR nvim
 set fish_color_command 69f0ad
 set -gx XDG_CONFIG_HOME $HOME/.config
 set -gx TERM xterm-256color
-set -l RESET_CODE (tput sgr0)
-set -gx LESS_TERMCAP_md (tput setaf 2)
+# Literal escapes: what `tput sgr0` / `tput setaf N` print for the xterm-256color
+# TERM set above, without forking tput six times per shell.
+set -l RESET_CODE \e\(B\e\[m
+set -gx LESS_TERMCAP_md \e\[32m
 set -gx LESS_TERMCAP_me $RESET_CODE
-set -gx LESS_TERMCAP_us (tput setaf 4)
+set -gx LESS_TERMCAP_us \e\[34m
 set -gx LESS_TERMCAP_ue $RESET_CODE
-set -gx LESS_TERMCAP_so (tput setaf 1)
+set -gx LESS_TERMCAP_so \e\[31m
 set -gx LESS_TERMCAP_se $RESET_CODE
 set -gx MANPAGER 'nvim +Man!'
 
 # Language-specific configs
-set -Ux PYENV_ROOT $HOME/.pyenv
-set -U fish_user_paths $PYENV_ROOT/bin $fish_user_paths
+# Global, not universal: -U rewrote fish_variables on every shell start, and
+# prepending to the universal fish_user_paths grew it without bound.
+set -gx PYENV_ROOT $HOME/.pyenv
+# --move keeps the old order: user paths (pyenv, ~/.opencode/bin, dev-env/bin, ...) ahead
+# of the PATH entries prepended above.
+fish_add_path --global --move --path $PYENV_ROOT/bin $fish_user_paths
 # node-gyp picks the default `python3` (broken Homebrew python@3.14 — pyexpat fails
 # to load), so point native-addon builds at a working interpreter instead.
 set -gx PYTHON /opt/homebrew/bin/python3.11
@@ -50,8 +56,8 @@ set -gx PIPENV_SHELL_FANCY 1
 
 # Application-specific configs
 set -gx GPG_TTY (tty)
-set -U FZF_LEGACY_KEYBINDINGS 0
-set -gx PG_CONSOLE_COMMAND "pgcli -p 5432 -U $(whoami) -h localhost"
+set -g FZF_LEGACY_KEYBINDINGS 0
+set -gx PG_CONSOLE_COMMAND "pgcli -p 5432 -U $USER -h localhost"
 set -gx RIPGREP_CONFIG_PATH "$HOME/.config/ripgrep/rc"
 set -gx FOUNDRY_FMT_LINE_LENGTH 100
 set -gx FOUNDRY_FMT_TAB_WIDTH 2

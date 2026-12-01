@@ -1,7 +1,8 @@
+# Cached: see functions/__juliet_cached_init.fish
 if test -f /opt/homebrew/bin/brew
-    eval (/opt/homebrew/bin/brew shellenv)
+    __juliet_cached_init brew /opt/homebrew/bin/brew shellenv fish
 else if test -f /home/linuxbrew/.linuxbrew/bin/brew
-    eval (/home/linuxbrew/.linuxbrew/bin/brew shellenv)
+    __juliet_cached_init brew /home/linuxbrew/.linuxbrew/bin/brew shellenv fish
 end
 
 set -gx DEBUG ''
