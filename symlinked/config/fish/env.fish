@@ -13,7 +13,11 @@ set -gx PATH "$HOME/.cargo/bin" $PATH
 set -gx PATH $PATH "$HOME/.foundry/bin"
 set -gx PATH $PATH "$HOME/.fly/bin"
 set -gx PATH "/opt/homebrew/opt/go@1.20/bin" $PATH
-set -gx PATH (npm config get prefix)/bin $PATH
+# Guarded: env.fish runs before nodenv init, so this hits Homebrew npm; if that
+# node is broken (e.g. a dylib bump), don't abort startup or prepend a bare /bin.
+if command -q npm; and set -l npm_prefix (npm config get prefix 2>/dev/null); and test -n "$npm_prefix"
+    set -gx PATH $npm_prefix/bin $PATH
+end
 set -gx PATH "$HOME/.config/Juliet/bin" $PATH
 set -gx PATH "$HOME/.config/Juliet/bin/git-hoard/bin" $PATH
 set -gx PATH /usr/local/games/bin $PATH
