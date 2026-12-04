@@ -3,7 +3,7 @@
 (local lazy-plugins-path (.. (vim.fn.stdpath :data) :/lazy))
 (local lazy-path (.. lazy-plugins-path :/lazy.nvim))
 
-(when (not (vim.loop.fs_stat lazy-path))
+(when (not (vim.uv.fs_stat lazy-path))
   (vim.fn.system [:git
                   :clone
                   "--filter=blob:none"
@@ -16,7 +16,7 @@
 (var plugins [(pack :rktjmp/hotpot.nvim {:version "^2.0.0"})])
 (local fnl-definition-paths (.. (vim.fn.stdpath :config) :/fnl/Juliet/plugins))
 
-(if (vim.loop.fs_stat fnl-definition-paths)
+(if (vim.uv.fs_stat fnl-definition-paths)
     (each [file (vim.fs.dir fnl-definition-paths { :depth 3 })]
       (when (and (not= file :init.fnl) (file:match "^(.*)%.fnl$"))
         (table.insert plugins
@@ -26,11 +26,8 @@
        (let [api (require :hotpot.api)]
          (assert (api.context (vim.fn.stdpath :config)))))
 
-;; Force a sync on every startup so .fnl edits made outside nvim
-;; (git pull, stow, other editors) get picked up. Without this, hotpot's
-;; config-cache pack dir is only rebuilt the first time it's missing and
-;; via BufWritePost — so out-of-band edits go stale forever.
-(hotpot-context.sync)
+;; The startup sync of hotpot's config cache lives in init.lua, before any
+;; Fennel module is required — syncing here was one boot too late.
 
 ((. (require :lazy) :setup) plugins
  {:ui {:border :rounded}

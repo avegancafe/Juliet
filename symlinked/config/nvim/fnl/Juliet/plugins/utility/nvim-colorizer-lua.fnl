@@ -1,3 +1,5 @@
 (import-macros {: pack} :Juliet.macros)
 
-(pack :norcalli/nvim-colorizer.lua { :config true :opts [ :* ] })
+;; catgoose fork: maintained successor to norcalli/nvim-colorizer.lua
+(pack :catgoose/nvim-colorizer.lua
+      {:event :VeryLazy :opts {:filetypes ["*"]}})
