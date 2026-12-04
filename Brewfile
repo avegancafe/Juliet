@@ -129,6 +129,7 @@ brew "the_silver_searcher"
 brew "tmux"
 brew "tree"
 brew "tree-sitter"
+brew "tree-sitter-cli" # nvim-treesitter main builds parsers with it
 brew "unbound"
 brew "uv"
 brew "vim"
