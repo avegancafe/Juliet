@@ -9,6 +9,7 @@
                   (vim.api.nvim_create_autocmd [:BufEnter :BufWinEnter]
                                                {:pattern :*.yml
                                                 :callback (fn []
-                                                            (vim.diagnostic.hide))}))})
+                                                            (vim.diagnostic.hide)
+                                                            nil)}))})
  :neovim/nvim-lspconfig
  :onsails/lspkind.nvim]
