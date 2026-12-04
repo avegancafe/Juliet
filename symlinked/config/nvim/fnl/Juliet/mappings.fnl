@@ -169,7 +169,8 @@
                               :pattern (.. (vim.fn.expand "~")
                                            :/.config/Juliet/nvim/fnl/*.fnl)
                               :callback (fn []
-                                          (reload-config))})
+                                          (reload-config)
+                                          nil)})
 
 (vim.cmd ":command! FixWhitespace %s/\\s*$//g | noh")
 (vim.api.nvim_create_user_command :FixWhitespace "%s/\\s*$//g | noh"

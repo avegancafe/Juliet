@@ -51,9 +51,12 @@
                  (vim.api.nvim_create_autocmd :FileType
                                               {:group (vim.api.nvim_create_augroup :TS_START
                                                                                    {})
+                                               ;; Return nil: a truthy return value
+                                               ;; (pcall's `true`) deletes the autocmd.
                                                :callback (fn [args]
                                                            (pcall vim.treesitter.start
-                                                                  args.buf))})
+                                                                  args.buf)
+                                                           nil)})
                  (vim.api.nvim_create_autocmd [:BufEnter
                                                :BufAdd
                                                :BufNew

@@ -32,7 +32,6 @@
       (vim.cmd "let g:neovide_cursor_animate_command_line = v:false"))
     (set vim.opt.guifont "Iosevka Nerd Font Mono:h19"))
 
-(vim.cmd "filetype off")
 (vim.cmd "filetype plugin on")
 (vim.cmd "filetype plugin indent on")
 (set vim.opt.mouse :a)
@@ -64,45 +63,6 @@
 augroup END
 ")
 
-(vim.api.nvim_create_autocmd :FileType
-                             {:callback (fn []
-                                          (vim.treesitter.start))
-                              :pattern [:js
-                                        :jsx
-                                        :ts
-                                        :tsx
-                                        :typescript
-                                        :typescriptreact
-                                        :javascript
-                                        :py
-                                        :python
-                                        :lua
-                                        :fnl
-                                        :fennel
-                                        :go
-                                        :rs
-                                        :rb
-                                        :java
-                                        :c
-                                        :html
-                                        :css
-                                        :scss
-                                        :json
-                                        :json5
-                                        :toml
-                                        :yaml
-                                        :yml
-                                        :md
-                                        :lua
-                                        :fish
-                                        :bash
-                                        :Dockerfile
-                                        :http
-                                        :makefile
-                                        :proto
-                                        :regex
-                                        :svelte
-                                        :swift
-                                        :sql]})
+;; Treesitter highlighting is started (pcall-guarded) by the nvim-treesitter spec.
 
 (vim.cmd "highlight MatchParen cterm=bold ctermfg=white ctermbg=black")

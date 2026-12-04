@@ -1,7 +1,7 @@
 (import-macros {: pack} :Juliet.macros)
 
-[(pack :williamboman/mason.nvim
-       {:dependencies [:williamboman/mason-lspconfig.nvim]
+[(pack :mason-org/mason.nvim
+       {:dependencies [:mason-org/mason-lspconfig.nvim]
         :config (fn []
                   (local mason (require :mason))
                   (mason.setup {:ui {:border :rounded :width 0.6 :height 0.7}})
@@ -9,6 +9,7 @@
                   (vim.api.nvim_create_autocmd [:BufEnter :BufWinEnter]
                                                {:pattern :*.yml
                                                 :callback (fn []
-                                                            (vim.diagnostic.hide))}))})
+                                                            (vim.diagnostic.hide)
+                                                            nil)}))})
  :neovim/nvim-lspconfig
  :onsails/lspkind.nvim]

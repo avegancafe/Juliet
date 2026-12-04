@@ -62,7 +62,7 @@ prune-undeclared-taps() {
 
     # A package that MOVED taps is the one case `brew untap` can't classify:
     # the cask cmux migrated from manaflow-ai/cmux to homebrew/cask, and the
-    # formula firectl from fw-ai-external/firectl to fw-ai/firectl, so no
+    # formula firectl from fw-ai/firectl to fw-ai-external/firectl, so no
     # installed full name matches the old tap's name anymore — but untap still
     # matches the installed package by bare name, loads the tap's stale copy to
     # check whether it's installed (which the trust gate refuses, even with
@@ -137,6 +137,17 @@ trust-brewfile-entries() {
     tap="${name%/*}"
     grep -qF "\"$name\"" <<< "$already" && continue
     grep -qF "\"$tap\"" <<< "$already" && continue
+    # A tap name can alias a repo under another owner (fw-ai/firectl once cloned
+    # fw-ai-external/homebrew-firectl), and brew records trust under the
+    # canonical form, so check the tap's real remote before granting again.
+    local remote canon
+    remote=$(git -C "$(brew --repo "$tap" 2> /dev/null)" remote get-url origin 2> /dev/null) || remote=""
+    if [[ -n "$remote" ]]; then
+      canon=$(sed -E 's#^.*github\.com[/:]##; s#\.git$##; s#/homebrew-#/#' <<< "$remote")
+      grep -qF "\"$remote/${name##*/}\"" <<< "$already" && continue
+      grep -qF "\"$canon/${name##*/}\"" <<< "$already" && continue
+      grep -qF "\"$canon\"" <<< "$already" && continue
+    fi
     substep "Trusting $name (third-party tap)..."
     brew trust "$flag" "$name" \
       || bootstrap_error "Failed to trust $name." \
@@ -251,6 +262,13 @@ BREW_BUNDLE_LOG=""
 # prompt hidden under the spinner would just hang.
 run-brew-bundle() {
   local brewfile="$JULIET_BREWFILE"
+  # `brew bundle` upgrades what the Brewfile names by default, but only runs
+  # when `brew bundle check` fails, and that check reads third-party taps from
+  # their local clones, which nothing refreshes (core packages come from the
+  # always-fresh JSON API). A new release in a tap (avegancafe/tap/claude-orb)
+  # would never count as outdated, so refresh the taps first.
+  spin "Updating Homebrew and taps..." brew update --quiet \
+    || warn "brew update failed — packages from taps may not upgrade this run."
   substep "Checking Brewfile..."
   if brew bundle check --file "$brewfile" &> /dev/null; then
     unchanged "everything installed"

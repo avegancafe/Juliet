@@ -76,14 +76,15 @@ change into a layer first. An extension that still ships
 
 Stow links some folders whole (e.g. `~/.config/fish/completions` → Juliet).
 A file inside one of those can't be overridden without writing into Juliet,
-so bootstrap skips it with a warning. Bootstrap creates an override's parent
-folder before stowing, so this only happens for folders that already exist as
-a link.
+so before stowing, bootstrap turns any such folder above an override back into
+a real directory (stow then links Juliet's files into it one by one) and
+creates any missing parent. If an override still lands in a folder that
+resolves into Juliet, bootstrap skips it with a warning.
 
 ### Adding to the niri config
 
-`~/.config/niri` is one of those folded folders, so instead of replacing a
-file in it, ship `home/.config/niri-extension.kdl`. Juliet's `config.kdl`
+Don't override `~/.config/niri/config.kdl` itself (that would drop Juliet's
+config). Ship `home/.config/niri-extension.kdl` instead. Juliet's `config.kdl`
 includes it with `include optional=true "~/.config/niri-extension.kdl"`,
 after Juliet's workspaces and window rules, so anything in it (workspaces,
 `spawn-at-startup`, window rules, binds) comes after those and overrides

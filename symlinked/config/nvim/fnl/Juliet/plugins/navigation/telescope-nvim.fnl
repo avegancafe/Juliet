@@ -3,6 +3,7 @@
 (pack :nvim-telescope/telescope.nvim
       {:dependencies [:nvim-tree/nvim-web-devicons
                       :nvim-telescope/telescope-ui-select.nvim
+                      :nvim-telescope/telescope-fzf-native.nvim
                       :nvim-lua/plenary.nvim
                       :ribru17/bamboo.nvim
                       :natecraddock/workspaces.nvim]
@@ -69,4 +70,5 @@
                                                                                   actions.move_to_top)}}}}
                                      :extensions {:ui-select [(themes.get_cursor)]}})
                    (telescope.load_extension :ui-select)
-                   (telescope.load_extension :workspaces)))})
+                   (telescope.load_extension :workspaces)
+                  (telescope.load_extension :fzf)))})

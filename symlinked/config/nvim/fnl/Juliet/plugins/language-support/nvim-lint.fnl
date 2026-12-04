@@ -22,6 +22,7 @@
                                                                         {:callback (fn []
                                                                                      (let [lint (require :lint)]
                                                                                        (lint.try_lint nil
-                                                                                                      {:ignore_errors true})))})
+                                                                                                      {:ignore_errors true}))
+                                                                                     nil)})
                                            nil))})
 

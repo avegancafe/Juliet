@@ -1,7 +1,6 @@
 (local navic (require :nvim-navic))
 (local {: merge} (require :Juliet.utils))
 (local blink-cmp (require :blink.cmp))
-(local mason (require :mason))
 (local mason-lspconfig (require :mason-lspconfig))
 
 (fn on-attach [client buffer]
@@ -11,19 +10,13 @@
   (when client.server_capabilities.documentSymbolProvider
     (navic.attach client buffer))
 
-  (fn buf-set-option [...] (vim.api.nvim_buf_set_option buffer ...))
-
-  (buf-set-option :omnifunc "v:lua.vim.lsp.omnifunc")
+  (tset vim.bo buffer :omnifunc "v:lua.vim.lsp.omnifunc")
   (vim.keymap.set :n :K (fn [] (vim.lsp.buf.hover {:border :rounded}))
                   {: buffer :noremap true :silent true :desc "Show LSP hover"})
   (vim.keymap.set :n :<leader>lh
-                  (fn [] (vim.lsp.buf.hover)
-                    {: buffer
-                     :noremap true
-                     :silent true
-                     :desc "Show LSP hover"})
-                  (vim.keymap.set :n :<leader>lt
-                                  (fn [] (vim.lsp.buf.type_definition)))
+                  (fn [] (vim.lsp.buf.hover {:border :rounded}))
+                  {: buffer :noremap true :silent true :desc "Show LSP hover"})
+  (vim.keymap.set :n :<leader>lt (fn [] (vim.lsp.buf.type_definition))
                   {: buffer
                    :noremap true
                    :silent true
@@ -64,7 +57,7 @@
 
 (lambda get-opts [?opt-overrides]
   (local opt-settings {})
-  (local opt-overrides (merge {:dynamicRegistraation false
+  (local opt-overrides (merge {:dynamicRegistration false
                                :lineFoldingOnly true}
                               (or ?opt-overrides {})))
   (local opts {:capabilities (blink-cmp.get_lsp_capabilities opt-overrides)
@@ -73,14 +66,13 @@
   (local settings (merge opt-settings (or opt-overrides.settings {})))
   (merge opts opt-overrides {: settings}))
 
-(vim.cmd " do User LspAttachBuffers ")
-(mason.setup)
+;; mason itself is set up (with UI options) by its plugin spec.
 (local servers [{:name :bashls}
                 {:name :cssls}
                 {:name :fennel_language_server
                  :opts {:settings {:fennel {:diagnostics {:globals [:vim]}
                                             :workspace {:library (vim.api.nvim_list_runtime_paths)}}}}}
-                {:name :gopls :opts {:root_dir (vim.fs.root 0 :go.mod)}}
+                {:name :gopls}
                 {:name :lua_ls
                  :opts {:root_markers [:.luarc.json
                                        :.luarc.jsonc

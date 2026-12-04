@@ -29,6 +29,7 @@ starship
 
 # Editors
 neovim
+tree-sitter-cli
 neovide
 
 # Development
