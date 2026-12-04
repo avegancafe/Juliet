@@ -18,10 +18,13 @@
          (fn [full-path]
            (if (= full-path "") "[No Name]"
                (string.match full-path "([%a%d-_%.:%s\\(\\)]*)$"))))
+  ;; "parent/index.ts" -> "parent/i.ts". The parent can be any name
+  ;; (e.g. "01"); without one, fall back to the bare filename.
   (local parse-index (fn [full-path]
-                       (string.gsub (string.match full-path
-                                                  "([%a-_.]+/[%a.]+)$")
-                                    :index. :i.)))
+                       (let [tail (or (string.match full-path
+                                                    "([^/]+/[^/]+)$")
+                                      (parse-path full-path))]
+                         (pick-values 1 (string.gsub tail "index%." :i.)))))
   (local buffer-name (if (string.match buffer "index.[tj]sx?$")
                          (parse-index buffer)
                          (parse-path buffer)))
