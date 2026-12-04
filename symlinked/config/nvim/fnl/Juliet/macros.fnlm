@@ -1,4 +1,13 @@
-(local {: str? : nil? : merge} (require :Juliet.utils))
+;; Macros run inside hotpot's compiler sandbox, which has no `vim` global,
+;; so these helpers must not depend on Juliet.utils (which touches `vim`).
+(fn str? [x] (= :string (type x)))
+(fn nil? [x] (= nil x))
+
+(fn merge [a b]
+  (local fin {})
+  (each [k v (pairs a)] (tset fin k v))
+  (each [k v (pairs b)] (tset fin k v))
+  fin)
 
 (lambda pack [identifier ?options]
   "A workaround around the lack of mixed tables in Fennel.

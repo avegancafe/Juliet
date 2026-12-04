@@ -49,23 +49,23 @@
         if processExists then
           tell application \"System Events\"
             tell process \"Notion Calendar\"
-              -- Get the second menu bar
-              set theSecondMenuBar to menu bar 2
-              -- Get all menu bar items in the second menu bar
-              set menuBarItems to menu bar items of theSecondMenuBar
-              -- Collect the titles or values of each menu bar item
               set menuBarItemTitles to {}
-              repeat with itemIndex from 1 to count of menuBarItems
-                set menuBarItemTitle to value of attribute \"AXTitle\" of item itemIndex of menuBarItems
-                set end of menuBarItemTitles to menuBarItemTitle
-              end repeat
+              try
+                -- Notion Calendar puts upcoming events in a second menu bar;
+                -- it is absent while the app is starting or hidden.
+                set menuBarItems to menu bar items of menu bar 2
+                repeat with itemIndex from 1 to count of menuBarItems
+                  set menuBarItemTitle to value of attribute \"AXTitle\" of item itemIndex of menuBarItems
+                  set end of menuBarItemTitles to menuBarItemTitle
+                end repeat
+              end try
             end tell
           end tell
           return menuBarItemTitles as string
         else
           return \"Open Notion Calendar to see upcoming events\"
         end if")
-    (local handle (_G.io.popen (.. "osascript -e '" script "'")))
+    (local handle (_G.io.popen (.. "osascript -e '" script "' 2>/dev/null")))
     (when (= handle nil)
       (set event-cache.value "Nothing's up")
       (set event-cache.timestamp now)
