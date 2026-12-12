@@ -5,7 +5,8 @@
 category claude rlog "🤖 Setting up Claude..." "Set up Claude?" \
   setup-claude-code setup-claude-settings setup-claude-statusline setup-claude-desktop
 
-# ~/.claude/settings.json is GENERATED, not stowed: Juliet's base
+# ~/.claude/settings.json is GENERATED, not stowed: any outside baseline an
+# extension names (claude/settings-sources), then Juliet's base
 # (etc/claude/settings.json), then each extension's claude/settings.json
 # fragment in JULIET_EXTENSION order, then ~/.config/local/claude/settings.json.
 # Objects merge key by key, arrays (permissions.allow, …) are concatenated
@@ -13,14 +14,14 @@ category claude rlog "🤖 Setting up Claude..." "Set up Claude?" \
 # Code has no user-level include, so one file is the only way for several
 # layers (Juliet, a work extension, a personal one) to each add plugins.
 #
-# Claude Code writes to this file (plugin toggles, /config). Those edits are no
-# longer committed anywhere: bootstrap remembers a hash and a copy of what it
-# last wrote. When the file has changed since, it backs the file up, names the
-# keys that differ from that copy, and regenerates without asking. A prompt
-# here blocked -y runs, and a "keep" answer quietly withheld every new layer
-# change too. To keep an edit, move it into the layer it belongs in.
+# Juliet is not the only writer. Claude Code writes here (/model, /config,
+# plugin toggles), and so do other tools (`claude plugin install` run by a work
+# bootstrap, an app adding its hook). So bootstrap does not replace the file:
+# it keeps a copy of the merged layers from its last run and applies only what
+# changed in the layers since then to the file as it stands (a three-way merge,
+# see claude-settings-three-way). A value no layer sets is left alone, a value
+# a layer sets wins, and a value a layer drops is removed.
 CLAUDE_SETTINGS="$HOME/.claude/settings.json"
-CLAUDE_SETTINGS_HASH="$HOME/.local/state/juliet/claude-settings.sha256"
 CLAUDE_SETTINGS_LAST="$HOME/.local/state/juliet/claude-settings.last.json"
 # shellcheck disable=SC2016  # jq program, not shell
 CLAUDE_SETTINGS_MERGE='
@@ -33,8 +34,25 @@ CLAUDE_SETTINGS_MERGE='
     else $b end;
   reduce .[1:][] as $layer (.[0]; merge(.; $layer))'
 
+# The layers, lowest first. An extension's claude/settings-sources names files
+# kept outside Juliet (one path per line, ~ for $HOME, # comments), such as
+# the settings baseline a work repo publishes. Those come first, under
+# Juliet's own: a baseline is the starting point and everything after it is a
+# preference laid over it. A listed file that isn't there yet is skipped.
 claude-settings-layers() {
-  local dir
+  local dir src
+  for dir in ${EXTENSION_DIRS[@]+"${EXTENSION_DIRS[@]}"}; do
+    [[ -f "$dir/claude/settings-sources" ]] || continue
+    while IFS= read -r src || [[ -n "$src" ]]; do
+      src="${src%%#*}"
+      src="${src#"${src%%[![:space:]]*}"}"
+      src="${src%"${src##*[![:space:]]}"}"
+      [[ -n "$src" ]] || continue
+      # shellcheck disable=SC2088  # a literal ~ from the file, expanded here
+      [[ "$src" == "~/"* ]] && src="$HOME/${src#"~/"}"
+      [[ -f "$src" ]] && printf '%s\n' "$src"
+    done < "$dir/claude/settings-sources"
+  done
   printf '%s\n' "$JULIET_DIR/etc/claude/settings.json"
   for dir in ${EXTENSION_DIRS[@]+"${EXTENSION_DIRS[@]}"}; do
     [[ -f "$dir/claude/settings.json" ]] && printf '%s\n' "$dir/claude/settings.json"
@@ -43,18 +61,46 @@ claude-settings-layers() {
   return 0
 }
 
-# A settings file's content hash, ignoring key order, formatting and state
-# Claude Code keeps there (feedbackSurveyState).
-# Prints nothing if the file isn't JSON or no hashing tool exists (shasum is
-# perl, which a minimal Fedora may lack), so callers treat "" as unknown.
-claude-settings-hash() {
-  local norm
-  norm=$(jq -S 'del(.feedbackSurveyState)' "$1" 2> /dev/null) || return 0
-  if command -v sha256sum &> /dev/null; then
-    printf '%s\n' "$norm" | sha256sum | cut -d' ' -f1
-  elif command -v shasum &> /dev/null; then
-    printf '%s\n' "$norm" | shasum -a 256 | cut -d' ' -f1
-  fi
+# The three-way merge, on values wrapped as [] (absent) or [value]:
+# $b = the merged layers at the last run, $t = the merged layers now,
+# $m = the file as it stands.
+# - Objects merge key by key.
+# - Arrays keep the file's items, minus the ones the layers dropped since the
+#   last run, plus the layers' items not there yet.
+# - Anything else: the layers' value wins when they set one. When they don't,
+#   the file's value stays, unless it is what the layers wrote last time and
+#   have since dropped.
+# shellcheck disable=SC2016  # jq program, not shell
+CLAUDE_SETTINGS_THREE_WAY='
+  def is($v; $kind): ($v | length) == 1 and ($v[0] | type) == $kind;
+  def at($v; $k): if is($v; "object") and ($v[0] | has($k)) then [$v[0][$k]] else [] end;
+  def three($b; $t; $m):
+    if is($t; "object") and is($m; "object") then
+      [reduce (($m[0] | keys_unsorted) as $mk | $mk + (($t[0] | keys_unsorted) - $mk))[] as $k ({};
+        three(at($b; $k); at($t; $k); at($m; $k)) as $r
+        | if ($r | length) == 1 then .[$k] = $r[0] else . end)]
+    elif is($t; "array") and is($m; "array") then
+      ((if is($b; "array") then $b[0] else [] end) - $t[0]) as $dropped
+      | ($m[0] - $dropped) as $kept
+      | [$kept + ($t[0] - $kept)]
+    elif ($t | length) == 1 then $t
+    elif ($m | length) == 0 or ($b | length) == 0 then $m
+    elif is($b; "object") and is($m; "object") then
+      three($b; [{}]; $m) | if . == [{}] then [] else . end
+    elif is($b; "array") and is($m; "array") then
+      ($m[0] - $b[0]) | if . == [] then [] else [.] end
+    elif $m == $b then []
+    else $m end;
+  three($base; $theirs; $mine)[0]'
+
+# claude-settings-three-way <last-layers> <new-layers> <current>: prints the
+# settings to write. A missing or unreadable <last-layers> or <current> counts
+# as absent: with no record of the last run nothing of the user's is removed.
+claude-settings-three-way() {
+  local base='[]' mine='[]'
+  [[ -f "$1" ]] && jq empty "$1" 2> /dev/null && base=$(jq -c '[.]' "$1")
+  [[ -f "$3" ]] && jq empty "$3" 2> /dev/null && mine=$(jq -c '[.]' "$3")
+  jq --argjson base "$base" --argjson mine "$mine" '[.] as $theirs | '"$CLAUDE_SETTINGS_THREE_WAY" "$2"
 }
 
 setup-claude-settings() {
@@ -78,7 +124,7 @@ setup-claude-settings() {
     return 0
   }
 
-  mkdir -p "$HOME/.claude" "$(dirname "$CLAUDE_SETTINGS_HASH")"
+  mkdir -p "$HOME/.claude" "$(dirname "$CLAUDE_SETTINGS_LAST")"
   # An extension that still overrides the whole file (home/.claude/settings.json)
   # wins, as before; the old stowed symlink into Juliet gives way silently.
   if [[ -L "$CLAUDE_SETTINGS" ]]; then
@@ -90,35 +136,35 @@ setup-claude-settings() {
     rm "$CLAUDE_SETTINGS"
   fi
 
+  local merged
+  merged=$(mktemp "${TMPDIR:-/tmp}/juliet-claude-settings.XXXXXX")
+  if ! claude-settings-three-way "$CLAUDE_SETTINGS_LAST" "$out" "$CLAUDE_SETTINGS" > "$merged" || [[ ! -s "$merged" ]]; then
+    rm -f "$out" "$merged"
+    bootstrap_error "Merging the Claude settings into ~/.claude/settings.json failed." \
+      "Re-run with: juliet-bootstrap --enable=claude"
+    return 0
+  fi
+
+  # The layers as merged now are what the next run compares against.
+  cp "$out" "$CLAUDE_SETTINGS_LAST"
+  rm -f "$out"
+
   if [[ -f "$CLAUDE_SETTINGS" ]]; then
-    local current last
-    current=$(claude-settings-hash "$CLAUDE_SETTINGS")
-    if [[ -n "$current" && "$current" == "$(claude-settings-hash "$out")" ]]; then
-      printf '%s\n' "$current" > "$CLAUDE_SETTINGS_HASH"
-      rm -f "$out"
+    if jq -en --slurpfile a "$CLAUDE_SETTINGS" --slurpfile b "$merged" '$a[0] == $b[0]' > /dev/null 2>&1; then
+      rm -f "$merged"
       unchanged "up to date"
       return 0
     fi
-    last=$(cat "$CLAUDE_SETTINGS_HASH" 2> /dev/null || true)
-    # Pre-generation machines have no hash: their file was the stowed one.
-    if [[ -n "$last" && "$current" != "$last" && "${CLAUDE_SETTINGS_PRE_HASH:-$current}" != "$last" ]]; then
-      # Diff against what Juliet last wrote, not the new merge: a layer change
-      # since then (a new plugin in an extension) isn't a hand edit.
-      local keys="unknown (no copy of the last write yet)"
-      if [[ -f "$CLAUDE_SETTINGS_LAST" ]]; then
-        keys=$(jq -rn --slurpfile a "$CLAUDE_SETTINGS" --slurpfile b "$CLAUDE_SETTINGS_LAST" \
-          '[($a[0] + $b[0]) | keys[] | select($a[0][.] != $b[0][.])] - ["feedbackSurveyState"] | join(", ")' 2> /dev/null)
-      fi
-      cp "$CLAUDE_SETTINGS" "$CLAUDE_SETTINGS.pre-juliet.bak"
-      # shellcheck disable=SC2088
-      warn "~/.claude/settings.json was changed outside Juliet (keys: ${keys:-?}); regenerated it, previous file saved as ~/.claude/settings.json.pre-juliet.bak."
-      warn "Keep a change by adding it to etc/claude/settings.json, an extension's claude/settings.json, or ~/.config/local/claude/settings.json."
-    fi
+    # Say which settings change, and keep the file as it was: a layer value
+    # replacing a hand edit should be visible and reversible.
+    local keys
+    keys=$(jq -rn --slurpfile a "$CLAUDE_SETTINGS" --slurpfile b "$merged" \
+      '[($a[0] + $b[0]) | keys[] | select($a[0][.] != $b[0][.])] | join(", ")' 2> /dev/null)
+    cp "$CLAUDE_SETTINGS" "$CLAUDE_SETTINGS.pre-juliet.bak"
+    notice "Updated ~/.claude/settings.json from the layers (${keys:-?}); the file as it was is ~/.claude/settings.json.pre-juliet.bak."
   fi
-  mv -f "$out" "$CLAUDE_SETTINGS"
+  mv -f "$merged" "$CLAUDE_SETTINGS"
   chmod 644 "$CLAUDE_SETTINGS"
-  claude-settings-hash "$CLAUDE_SETTINGS" > "$CLAUDE_SETTINGS_HASH"
-  cp "$CLAUDE_SETTINGS" "$CLAUDE_SETTINGS_LAST"
 }
 
 # claude-statusline renders the Claude Code status line (the `statusLine` block
@@ -197,11 +243,6 @@ setup-claude-statusline() {
 }
 
 setup-claude-code() {
-  # Plugin installs below write to settings.json; remember what it held
-  # before them so setup-claude-settings doesn't mistake that for a hand edit.
-  CLAUDE_SETTINGS_PRE_HASH=""
-  [[ -f "$CLAUDE_SETTINGS" && ! -L "$CLAUDE_SETTINGS" ]] \
-    && CLAUDE_SETTINGS_PRE_HASH=$(claude-settings-hash "$CLAUDE_SETTINGS")
   if ! command -v claude &> /dev/null; then
     rlog "Installing Claude CLI..."
     curl -fsSL https://claude.ai/install.sh | bash

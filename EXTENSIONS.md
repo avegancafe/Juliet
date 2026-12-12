@@ -50,7 +50,8 @@ Every file is optional.
 | `Brewfile`, `DNFfile`, `Flatpakfile` | Appended to Juliet's. Declare taps/coprs/remotes you use: bootstrap prunes undeclared ones |
 | `exclude` | Juliet packages to skip, one name per line (`codex`, or `someone/tap/thing`). Stops installs only; never uninstalls |
 | `home/<path>`, `config/<path>` | Replaces Juliet's copy of `~/<path>` / `~/.config/<path>`. The whole file is replaced: you stop getting Juliet's changes to it |
-| `claude/settings.json` | Merged into the generated `~/.claude/settings.json` (see below) |
+| `claude/settings.json` | Merged into `~/.claude/settings.json` (see below) |
+| `claude/settings-sources` | Paths of settings files kept outside Juliet, merged in under everything else (see below) |
 | `gitconfig` | Included by Juliet's `~/.gitconfig`, before `~/.config/local/gitconfig` |
 | `fish/config.fish` | Sourced by every fish shell, before `~/.config/local/fish/config.fish` |
 | `.env.template` | Keys merged into `~/.config/local/.env` (see below) |
@@ -58,19 +59,35 @@ Every file is optional.
 
 ### Claude settings
 
-`~/.claude/settings.json` is generated, not linked: Juliet's
-`etc/claude/settings.json`, then each extension's `claude/settings.json` in
-order, then `~/.config/local/claude/settings.json` (machine-only, never
-committed: the place for anything private). Objects merge key by key, arrays
-such as `permissions.allow` are appended without duplicates, and any other
-value is replaced by the later layer (so `"enabledPlugins": {"x@y": false}`
-turns a plugin off).
+`~/.claude/settings.json` is built from layers, lowest first:
 
-Claude Code also writes to this file (plugin toggles, `/config`). Those
-changes aren't saved anywhere else. If the file changed since bootstrap last
-wrote it, bootstrap names the keys and asks before replacing it, so move the
-change into a layer first. An extension that still ships
-`home/.claude/settings.json` replaces the whole file and skips the merge.
+1. Any outside file an extension lists in `claude/settings-sources` (one path
+   per line, `~` for your home folder, `#` for comments). Use it for a baseline
+   another repo owns, such as the settings a work repo publishes for the team.
+   A listed file that isn't there yet is skipped.
+2. Juliet's `etc/claude/settings.json`.
+3. Each extension's `claude/settings.json`, in order.
+4. `~/.config/local/claude/settings.json` (machine-only, never committed: the
+   place for anything private).
+
+Objects merge key by key, arrays such as `permissions.allow` are appended
+without duplicates, and any other value is replaced by the later layer (so
+`"enabledPlugins": {"x@y": false}` turns a plugin off).
+
+Juliet is not the only thing that writes this file. Claude Code does (`/model`,
+`/config`, plugin toggles), and so do other tools (a work bootstrap running
+`claude plugin install`, an app adding its hook). So bootstrap doesn't replace
+the file. It applies what changed in the layers since its last run to the file
+as it stands:
+
+- A setting no layer sets is left alone.
+- A setting a layer sets wins. To keep your own value, set it in a later layer
+  (usually `~/.config/local/claude/settings.json`).
+- A setting a layer stops setting is removed, unless you changed it since.
+
+When that changes the file, bootstrap names the settings and saves the file as
+it was to `~/.claude/settings.json.pre-juliet.bak`. An extension that still
+ships `home/.claude/settings.json` replaces the whole file and skips all this.
 
 ### Overrides and folded folders
 
