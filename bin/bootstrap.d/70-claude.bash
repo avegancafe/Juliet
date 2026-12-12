@@ -279,6 +279,23 @@ setup-claude-code() {
         || bootstrap_error "Failed to install $plugin — run 'claude plugin install $plugin' manually."
     fi
   done
+
+  # Plugins Juliet used to enable and no longer does. Dropping one from
+  # etc/claude/settings.json only disables it, so uninstall it here.
+  # task-graph: its prompt.attachment hook is passed over by the built-in
+  # sec-default guard on a Team/Enterprise login, which prints a notice at
+  # every session start. session-management: copied into j2-eng.
+  removed_plugins=(
+    "task-graph@avegancafe-marketplace"
+    "session-management@avegancafe-marketplace"
+  )
+
+  for plugin in "${removed_plugins[@]}"; do
+    if printf '%s\n' "$plugin_list" | grep -Fq "$plugin"; then
+      spin "Removing $plugin..." claude plugin uninstall "$plugin" \
+        || warn "Failed to remove $plugin — run 'claude plugin uninstall $plugin' manually (non-fatal)."
+    fi
+  done
   unchanged "all installed"
 }
 

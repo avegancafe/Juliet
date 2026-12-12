@@ -130,8 +130,7 @@
     "frontend-design@claude-plugins-official": true,
     "beads@sttts-beads-skill": true,
     "cc-plugin-you-should-know@builtin": true,
-    "juliet@avegancafe-marketplace": true,
-    "task-graph@avegancafe-marketplace": true
+    "juliet@avegancafe-marketplace": true
   },
   "extraKnownMarketplaces": {
     "sttts-beads-skill": {
