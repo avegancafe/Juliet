@@ -24,17 +24,18 @@ sourcedir $script_dir/initializers
 sourcedir $script_dir/functions/aliases
 
 
-# welcome, here is your fortune for this shell
-if command -v fortune 2&> /dev/null && test -n "$FORTUNE" && status --is-interactive
-    fortune
-end
-
 # Man pages installed under ~/.local
 set -gx MANPATH "$HOME/.local/share/man" $MANPATH
 
 # Local environment variables
 if test -f ~/.config/local/.env
     envsource ~/.config/local/.env
+end
+
+# welcome, here is your fortune for this shell
+# (after the .env load: FORTUNE is set there)
+if command -v fortune 2&> /dev/null && test -n "$FORTUNE" && status --is-interactive
+    fortune
 end
 
 # Claude Code Agent Teams
