@@ -209,6 +209,68 @@ unfold-claude-dir() {
   notice "~/.claude is now a real directory; the repo keeps only the tracked mods"
 }
 
+# Directories other programs write into at runtime. If nothing else is in one,
+# stow "folds" it: the whole directory becomes one symlink into symlinked/, and
+# every file an app or installer adds there lands in the repo as untracked
+# junk. Examples: Epiphany web apps and Zen's launcher in applications/,
+# autostart entries, completions from installers such as bun and docker,
+# GTK file-chooser bookmarks, noctalia's plugin installs. Keep each one a real
+# directory, so stow links only Juliet's tracked files inside it. Format:
+# "<stow package> <path relative to that package's target>".
+JULIET_REAL_DIRS=(
+  "home .local/share/applications"
+  "home .local/share/noctalia/plugins"
+  "config autostart"
+  "config gtk-3.0"
+  "config gtk-4.0"
+  "config fish/conf.d"
+  "config fish/completions"
+  "config fish/functions"
+)
+
+# Make $1 (a target directory) real if stow folded it into a link to $2, its
+# source in the repo. Then move out of the repo whatever in $2 git doesn't
+# track (what apps wrote through the link), so stow doesn't link it back.
+# Tracked entries stay for stow to link. Moves are renames: nothing is deleted.
+real-dir-from-fold() {
+  local dir="$1" src="$2" entry name moved=0
+  if [[ -L "$dir" ]]; then
+    # Leave any link Juliet didn't make alone.
+    [[ "$(readlink -f "$dir")" == "$(cd "$src" && pwd -P)" ]] || return 0
+    rm "$dir" || return 1
+    notice "Unfolded ~/${dir#"$HOME/"}: it was one link into Juliet, so apps wrote into the repo"
+  fi
+  mkdir -p "$dir" || return 1
+  while IFS= read -r -d '' entry; do
+    name=$(basename "$entry")
+    [[ "$name" == .DS_Store ]] && continue
+    [[ -n "$(git -C "$JULIET_DIR" ls-files -- "$entry" | head -1)" ]] && continue
+    if [[ -e "$dir/$name" || -L "$dir/$name" ]]; then
+      warn "Both $entry (untracked, in Juliet) and ~/${dir#"$HOME/"}/$name exist. Keep one and delete the other."
+      continue
+    fi
+    mv "$entry" "$dir/" && moved=$(( moved + 1 ))
+  done < <(find "$src" -mindepth 1 -maxdepth 1 -print0)
+  (( moved == 0 )) || notice "Moved $moved untracked file(s) out of Juliet into ~/${dir#"$HOME/"}"
+}
+
+# Run real-dir-from-fold for each JULIET_REAL_DIRS entry and for every
+# ancestor between it and its target root, outermost first (a folded parent
+# would otherwise hold the child inside the repo).
+keep-real-dirs() {
+  local spec pkg rel root path part
+  for spec in "${JULIET_REAL_DIRS[@]}"; do
+    pkg=${spec%% *} rel=${spec#* }
+    [[ "$pkg" == home ]] && root="$HOME" || root="$HOME/.config"
+    [[ -d "$JULIET_DIR/symlinked/$pkg/$rel" ]] || continue
+    path=""
+    for part in ${rel//\// }; do
+      path="${path:+$path/}$part"
+      real-dir-from-fold "$root/$path" "$JULIET_DIR/symlinked/$pkg/$path"
+    done
+  done
+}
+
 symlink-dotfiles() {
   substep "Symlinking dotfiles..."
   unfold-claude-dir
@@ -228,6 +290,7 @@ symlink-dotfiles() {
     rm ~/.claude/mods
   fi
   mkdir -p ~/.claude/mods 2>/dev/null || true
+  keep-real-dirs
   reclaim-stow-casualties
   prepare-extension-overrides
   local links=0
