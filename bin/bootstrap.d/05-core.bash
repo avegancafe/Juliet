@@ -246,6 +246,39 @@ symlink-dotfiles() {
   (( links > 0 )) || unchanged "already linked"
 }
 
+# A real file where Juliet wants a link makes stow abort the *whole* package,
+# so one stock file leaves every other config unlinked. A fresh account has a
+# few: fish writes ~/.config/fish/config.fish on its first launch, distros seed
+# others from /etc/skel. Ask stow (dry run) which files are in the way and move
+# each aside to <file>.juliet-bak (or .juliet-bak.<timestamp> if that's taken),
+# so nothing is lost and the stow goes through. Only plain files are moved;
+# a conflicting directory or anything else still fails the stow, loudly.
+# Covers stow 2.4's "cannot stow X over existing target Y since neither a link
+# nor a directory" and 2.3's "existing target is neither a link nor a
+# directory: Y".
+move-stow-conflicts() {
+  local pkg="$1" target="$2" rel file bak
+  shift 2
+  while IFS= read -r rel; do
+    [[ -n "$rel" ]] || continue
+    file="$target/$rel"
+    [[ -f "$file" && ! -L "$file" ]] || continue
+    bak="$file.juliet-bak"
+    [[ -e "$bak" ]] && bak="$file.juliet-bak.$(date +%Y%m%d%H%M%S)"
+    if mv "$file" "$bak"; then
+      # shellcheck disable=SC2088  # a literal ~ is what the message means
+      [[ "$file" == "$HOME/"* ]] && file="~/${file#"$HOME"/}"
+      notice "Moved $file aside to $(basename "$bak") so Juliet's copy can be linked"
+    else
+      bootstrap_error "Could not move $file out of stow's way" \
+        "Move or delete it, then re-run: juliet-bootstrap"
+    fi
+  done < <(stow -n -v "$@" --target="$target" --dir="$HOME/.config/Juliet/symlinked" "$pkg" 2>&1 \
+    | sed -nE \
+      -e 's/^[[:space:]]*\* cannot stow .* over existing target (.*) since neither a link nor a directory.*/\1/p' \
+      -e 's/^[[:space:]]*\* existing target is neither a link nor a directory: (.*)$/\1/p')
+}
+
 # stow one package verbosely, adding the links it made to the caller's
 # `links` count. Output stays hidden unless stow fails (conflict details).
 stow-package() {
@@ -254,6 +287,7 @@ stow-package() {
   while IFS= read -r ignore; do
     [[ -n "$ignore" ]] && ignores+=("$ignore")
   done < <(stow-override-ignores "$2")
+  move-stow-conflicts "$1" "$2" "${ignores[@]}"
   out=$(stow -v "${ignores[@]}" --target="$2" --dir="$HOME/.config/Juliet/symlinked" "$1" 2>&1) || rc=$?
   links=$(( links + $(grep -c '^LINK:' <<< "$out") ))
   if (( rc != 0 )); then

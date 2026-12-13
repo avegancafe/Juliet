@@ -1,0 +1,10 @@
+# Installed by juliet-bootstrap (setup-portage) to
+# /etc/portage/package.env/juliet. Per-package build environments from
+# /etc/portage/env/juliet-*.conf.
+
+# neovide builds Skia (rust-skia's skia-bindings) during its compile phase, and
+# Skia's build passes clang-only flags (--target=x86_64-linux-gnu) to $CXX, so
+# under Gentoo's default g++ it dies with "unrecognized command-line option".
+# The ebuild already BDEPENDs on llvm-core/clang, so pointing CC/CXX at it costs
+# nothing extra.
+app-editors/neovide juliet-clang.conf

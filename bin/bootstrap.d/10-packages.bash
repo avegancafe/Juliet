@@ -5,7 +5,7 @@
 
 category packages rlog "📦 Installing system packages..." \
   "Install system packages from the Brewfile / DNFfile / Portagefile / Flatpakfile?" \
-  setup-brew setup-dnf setup-portage setup-flatpak setup-brew-taps
+  setup-brew setup-dnf setup-portage setup-polkit-wheel setup-flatpak setup-brew-taps
 
 # Install Homebrew and wire it into PATH if it isn't already available.
 ensure-brew() {
@@ -528,8 +528,27 @@ setup-dnf() {
   fi
 }
 
+# System-wide Flatpak changes go through polkit. On Fedora a wheel user in an
+# active local session may make them without a password (flatpak's own polkit
+# rule), so plain `flatpak` works there. On Gentoo bootstrap is often run over
+# SSH, where that rule doesn't apply and polkit's text prompt would sit hidden
+# under the spinner, so run them through sudo instead, as with emerge.
+flatpak-system() {
+  if is-gentoo; then
+    sudo -n flatpak "$@"
+  else
+    flatpak "$@"
+  fi
+}
+
 setup-flatpak() {
   substep "Setting up Flatpak packages..."
+  # One sudo prompt up front; flatpak-system then runs with sudo -n.
+  if is-gentoo && ! sudo -v; then
+    bootstrap_error "sudo not authenticated — Flatpak setup skipped" \
+      "Re-run: juliet-bootstrap --enable=flatpak"
+    return
+  fi
 
   FLATPAKFILE="$JULIET_FLATPAKFILE"
   if [[ ! -f "$FLATPAKFILE" ]]; then
@@ -544,7 +563,9 @@ setup-flatpak() {
       read -r _ name url <<< "$line"
       flatpak remotes --columns=name 2> /dev/null | grep -qxF "$name" && continue
       substep "Adding Flatpak remote: $name"
-      flatpak remote-add --if-not-exists "$name" "$url"
+      flatpak-system remote-add --if-not-exists "$name" "$url" \
+        || bootstrap_error "Failed to add Flatpak remote $name" \
+          "Run: sudo flatpak remote-add --if-not-exists $name $url"
     fi
   done < "$FLATPAKFILE"
 
@@ -556,7 +577,7 @@ setup-flatpak() {
       skip "Flatpak $line (already installed)"
       continue
     fi
-    spin "Installing Flatpak: $line..." flatpak install -y flathub "$line" \
+    spin "Installing Flatpak: $line..." flatpak-system install -y flathub "$line" \
       || bootstrap_error "Failed to install Flatpak $line" \
         "Retry manually: flatpak install flathub $line"
   done < "$FLATPAKFILE"
@@ -752,6 +773,16 @@ setup-portage() {
   install-portage-file "$JULIET_DIR/etc/portage/package.use/juliet" package.use
   local rc_use=$?
   (( rc_kw == 2 || rc_use == 2 )) && return
+  # Per-package build environments (e.g. neovide under clang): the env file
+  # first, then the package.env line that names it.
+  local conf
+  for conf in "$JULIET_DIR"/etc/portage/env/*.conf; do
+    [[ -f "$conf" ]] || continue
+    install-system-file "$conf" "/etc/portage/env/$(basename "$conf")"
+    (( $? == 2 )) && return
+  done
+  install-portage-file "$JULIET_DIR/etc/portage/package.env/juliet" package.env
+  (( $? == 2 )) && return
 
   sync-portage-repos "$portagefile" || return
 
@@ -791,3 +822,32 @@ setup-portage() {
 }
 
 setup-portage-applicable() { is-gentoo; }
+
+# Make wheel polkit's admin group on Gentoo (etc/polkit/49-juliet-wheel.rules).
+# Without it every polkit admin prompt asks for root's password, which a locked
+# root can't give: the niri polkit agent's prompts (and any GUI action that
+# needs an admin) can never succeed. polkitd watches rules.d and reloads on its
+# own. Fedora ships the same rule.
+setup-polkit-wheel() {
+  is-gentoo || return 0
+  substep "Making wheel the polkit admin group..."
+  if [[ ! -d /etc/polkit-1 ]]; then
+    skip "polkit isn't installed"
+    return
+  fi
+  # rules.d is polkitd's own 0700 directory, so even comparing needs root
+  # (install-system-file's plain cmp would always see a difference).
+  local src="$JULIET_DIR/etc/polkit/49-juliet-wheel.rules"
+  local dest=/etc/polkit-1/rules.d/49-juliet-wheel.rules
+  if sudo cmp -s "$src" "$dest"; then
+    unchanged "already set"
+  else
+    sudo install -D -m 644 "$src" "$dest" \
+      || bootstrap_error "Failed to install $dest" "Copy it manually: sudo install -D -m 644 $src $dest"
+  fi
+  if ! id -nG | tr ' ' '\n' | grep -qx wheel; then
+    warn "$(id -un) isn't in wheel, so polkit (and sudo) won't accept their password."
+  fi
+}
+
+setup-polkit-wheel-applicable() { is-gentoo; }
