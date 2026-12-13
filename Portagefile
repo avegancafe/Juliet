@@ -131,3 +131,6 @@ app-admin/stow
 net-misc/keychain
 sys-apps/flatpak
 app-shells/zoxide ~amd64
+# 1Password CLI (`op`; the Brewfile's 1password-cli cask). ::guru, keyworded
+# by the */*::guru line above.
+app-misc/1password-cli

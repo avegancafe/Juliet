@@ -9,6 +9,8 @@ Machine-local config and secrets live in `~/.config/local/`. It is **outside thi
 | `.env` | Local secrets and per-machine values (`JULIET_EXTENSION`, `GIT_INITIALS`, `LINEAR_API_KEY`, …). Seeded and topped up from Juliet's and the extension's `.env.template` by bootstrap (missing keys only) | `~/.config/fish/config.fish` → `envsource ~/.config/local/.env` (the `# Local environment variables` block) |
 | `fish/config.fish` | Fish settings that only make sense on this machine | `~/.config/fish/initializers/local.fish` sources it when present |
 | `gitconfig` | Per-machine git identity and credential helpers | `~/.gitconfig` → `[include] path = ~/.config/local/gitconfig` |
+| `ghostty/config` | Ghostty settings for this machine only (font size for its display, ...) | `symlinked/config/ghostty/config` → `config-file = ?../local/ghostty/config` |
+| `niri.kdl` | niri settings for this machine only, e.g. `cursor { xcursor-size 20; }` for its monitor. Sections merge over Juliet's config; `output`/`window-rule` blocks are added | Last line of `symlinked/config/niri/config.kdl` → `include optional=true "~/.config/local/niri.kdl"` (niri 26.04+) |
 | other files | Machine-local artifacts that would be noise (or a secret) in git — e.g. `slack-mcp-app-manifest.yaml` | whatever tool owns them |
 
 ## `.env` format

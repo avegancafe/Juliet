@@ -737,3 +737,10 @@ layer-rule {
     match namespace="^noctalia-backdrop"
     place-within-backdrop true
 }
+
+// This machine's own overrides (e.g. a cursor size for one monitor), in the
+// untracked ~/.config/local/niri.kdl, like ghostty's ../local/ghostty/config.
+// Keep this the last line: niri merges an included section over what came
+// before it, so the local file wins (output/window-rule blocks are added, not
+// merged). Optional, so niri loads fine without it.
+include optional=true "~/.config/local/niri.kdl"
