@@ -686,7 +686,7 @@ setup-nvidia-gentoo() {
   else
     _step_close
     rlog "Emerging x11-drivers/nvidia-drivers..."
-    if ! sudo emerge --noreplace --verbose x11-drivers/nvidia-drivers; then
+    if ! juliet-emerge --noreplace --verbose x11-drivers/nvidia-drivers; then
       bootstrap_error "Failed to emerge x11-drivers/nvidia-drivers" \
         "Retry: sudo emerge --ask x11-drivers/nvidia-drivers"
       return

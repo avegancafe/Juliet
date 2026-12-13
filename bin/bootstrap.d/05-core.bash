@@ -114,7 +114,7 @@ ensure-bootstrap-deps() {
     command -v curl &> /dev/null || atoms+=(net-misc/curl)
     if (( ${#atoms[@]} > 0 )); then
       rlog "Installing ${atoms[*]} via emerge..."
-      sudo emerge --noreplace "${atoms[@]}"
+      juliet-emerge --noreplace "${atoms[@]}"
     fi
     ensure-gum
   fi

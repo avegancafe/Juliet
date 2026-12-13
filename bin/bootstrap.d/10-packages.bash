@@ -667,6 +667,21 @@ ensure-gum() {
   fi
 }
 
+# sudo emerge, from a scratch directory with stdin closed. Portage's fetcher
+# (wget) writes a wget-log into its working directory when it loses its
+# terminal, and bootstrap's cwd is usually ~/.config/Juliet: one run left 260
+# wget-log.N files in the repo. The scratch dir catches any that still appear
+# and goes away afterwards. emerge never needs stdin here (no --ask), and sudo
+# reads its password from the terminal, not stdin.
+juliet-emerge() {
+  local dir rc
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/juliet-emerge.XXXXXX") || return 1
+  (cd "$dir" && sudo emerge "$@" < /dev/null)
+  rc=$?
+  [[ -n "$dir" && -d "$dir" ]] && rm -rf "$dir"
+  return $rc
+}
+
 # Is a cat/pkg atom installed? Reads the vdb directly, so this needs neither
 # portage-utils nor portageq's ~0.3s python startup per package.
 portage-installed() {
@@ -687,7 +702,7 @@ sync-portage-repos() {
   if ! command -v eselect &> /dev/null || ! eselect repository list &> /dev/null; then
     # sudo -v first: spin hides output, so a password prompt under it would hang.
     { sudo -v && spin "Installing eselect-repository..." \
-      sudo emerge --noreplace --quiet app-eselect/eselect-repository dev-vcs/git; } \
+      juliet-emerge --noreplace --quiet app-eselect/eselect-repository dev-vcs/git; } \
       || { bootstrap_error "Failed to install eselect-repository" \
         "Run: sudo emerge --noreplace app-eselect/eselect-repository dev-vcs/git"; return 1; }
   fi
@@ -813,7 +828,7 @@ setup-portage() {
   (( rc_use == 0 )) && targets=(${packages[@]+"${packages[@]}"})
   # --keep-going: one package failing to build shouldn't stop the other
   # seventy. Resolution problems (USE, keywords) still stop it up front.
-  if ! sudo emerge --newuse --verbose --keep-going "${targets[@]}"; then
+  if ! juliet-emerge --newuse --verbose --keep-going "${targets[@]}"; then
     bootstrap_error "emerge failed for the Portagefile packages" \
       "If emerge asked for USE or keyword changes, add them to Juliet's" \
       "etc/portage/package.use/juliet or the Portagefile (not by hand in /etc/portage)," \

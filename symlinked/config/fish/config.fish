@@ -46,8 +46,10 @@ if test -f "$HOME/google-cloud-sdk/path.fish.inc"
     source "$HOME/google-cloud-sdk/path.fish.inc"
 end
 
-# opencode
-fish_add_path "$HOME/.opencode/bin"
+# opencode (its installer runs with --no-modify-path; see setup-opencode)
+if test -d "$HOME/.opencode/bin"
+    fish_add_path "$HOME/.opencode/bin"
+end
 
 # Claude Code Subagent Model
 set -gx CLAUDE_CODE_SUBAGENT_MODEL opus

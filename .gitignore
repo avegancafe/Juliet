@@ -1,5 +1,8 @@
 .DS_Store
 __pycache__
+# wget's log when it loses its terminal mid-fetch (emerge runs from a scratch
+# dir now; this is the safety net)
+wget-log*
 symlinked/config/fish/config__local.fish
 .gitconfig__local
 Brewfile.lock.json
