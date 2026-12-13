@@ -110,6 +110,16 @@ is-fedora() {
   [ -f /etc/fedora-release ]
 }
 
+is-gentoo() {
+  [ -f /etc/gentoo-release ]
+}
+
+# A Linux distro Juliet supports (Fedora or Gentoo): for steps that need only
+# Linux itself, not a particular package manager.
+is-linux() {
+  is-fedora || is-gentoo
+}
+
 is-macos() {
   [[ "$OSTYPE" == "darwin"* ]]
 }

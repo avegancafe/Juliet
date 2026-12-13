@@ -176,7 +176,9 @@ extension-tracked-env-files() {
 }
 
 # Excludes match a line's package name: its first quoted string (Brewfile) or
-# first word (DNFfile/Flatpakfile); copr/remote/tap lines are never dropped.
+# first word (DNFfile/Portagefile/Flatpakfile, matched whole or after its
+# category/); copr/remote/tap and Portagefile repo/keywords lines are never
+# dropped.
 # Prints the combined file's path: Juliet's file minus every extension's
 # `exclude` names, plus each extension's own file in order. Juliet's path when
 # no extension changes anything.
@@ -208,7 +210,7 @@ build-package-file() {
         line = $0; pkg = ""
         if (line ~ /^[[:space:]]*(brew|cask|vscode|mas)[[:space:]]+"/) {
           pkg = line; sub(/^[^"]*"/, "", pkg); sub(/".*/, "", pkg)
-        } else if (line !~ /^[[:space:]]*(#|$|copr[[:space:]]|remote[[:space:]]|tap[[:space:]])/) {
+        } else if (line !~ /^[[:space:]]*(#|$|copr[[:space:]]|remote[[:space:]]|tap[[:space:]]|repo[[:space:]]|keywords[[:space:]])/) {
           pkg = line; sub(/^[[:space:]]+/, "", pkg); sub(/[[:space:]].*/, "", pkg)
         }
         short = pkg; sub(/.*\//, "", short)
@@ -319,6 +321,7 @@ setup-extension() {
   EXTENSION_ACTIVE="true"
   JULIET_BREWFILE=$(build-package-file "$JULIET_DIR/Brewfile" Brewfile)
   JULIET_DNFFILE=$(build-package-file "$JULIET_DIR/DNFfile" DNFfile)
+  JULIET_PORTAGEFILE=$(build-package-file "$JULIET_DIR/Portagefile" Portagefile)
   JULIET_FLATPAKFILE=$(build-package-file "$JULIET_DIR/Flatpakfile" Flatpakfile)
   local names=""
   for dir in "${EXTENSION_DIRS[@]}"; do names+="${names:+, }$(basename "$dir")"; done

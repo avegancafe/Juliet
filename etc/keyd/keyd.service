@@ -1,0 +1,15 @@
+# Installed by juliet-bootstrap (setup-keyd) on Gentoo to
+# /etc/systemd/system/keyd.service, only when keyd's own unit is missing:
+# ::guru's keyd ebuild ships just an OpenRC init script. Same unit as
+# upstream's keyd.service.
+[Unit]
+Description=key remapping daemon
+Requires=local-fs.target
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/keyd
+
+[Install]
+WantedBy=sysinit.target

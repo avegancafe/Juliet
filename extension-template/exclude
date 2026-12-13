@@ -1,4 +1,4 @@
-# Juliet packages to leave out, one name per line. Matches Brewfile, DNFfile
-# and Flatpakfile entries by name ("codex", or a tap-qualified
-# "someone/tap/thing"). It only stops installing them; it doesn't uninstall.
+# Juliet packages to leave out, one name per line. Matches Brewfile, DNFfile,
+# Portagefile and Flatpakfile entries by name ("codex", a tap-qualified
+# "someone/tap/thing", or a Gentoo atom's "category/name" or bare "name"). It only stops installing them; it doesn't uninstall.
 # codex

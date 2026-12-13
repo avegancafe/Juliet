@@ -103,6 +103,7 @@ EXTENSION_ACTIVE="false"
 # copies (Juliet's minus the extensions' `exclude`, plus each extension's own).
 JULIET_BREWFILE="$JULIET_DIR/Brewfile"
 JULIET_DNFFILE="$JULIET_DIR/DNFfile"
+JULIET_PORTAGEFILE="$JULIET_DIR/Portagefile"
 JULIET_FLATPAKFILE="$JULIET_DIR/Flatpakfile"
 
 # Steps live in bin/bootstrap.d/, one file per category (plus 00-common for

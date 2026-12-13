@@ -101,6 +101,17 @@ ensure-bootstrap-deps() {
       rlog "Installing $tool via dnf..."
       sudo dnf install -y "$tool"
     done
+  elif is-gentoo; then
+    # git too: a stage3 has none, and the overlays setup-portage enables sync
+    # over git. gum has no ebuild, so ensure-gum fetches its release binary.
+    local atoms=()
+    command -v stow &> /dev/null || atoms+=(app-admin/stow)
+    command -v git &> /dev/null || atoms+=(dev-vcs/git)
+    if (( ${#atoms[@]} > 0 )); then
+      rlog "Installing ${atoms[*]} via emerge..."
+      sudo emerge --noreplace "${atoms[@]}"
+    fi
+    ensure-gum
   fi
   unchanged "already installed"
 }

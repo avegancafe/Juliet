@@ -1,0 +1,133 @@
+# Juliet Portagefile - Gentoo packages (the Gentoo twin of the DNFfile)
+# Format:
+#   repo <name>             - overlay, enabled with `eselect repository enable`
+#   <category/name>         - installs the package (added to @world)
+#   <category/name> ~amd64  - same, and accepts its testing keyword: written to
+#                             /etc/portage/package.accept_keywords/juliet
+#   keywords <atom> ~amd64  - accept a keyword without installing anything
+#                             (a dependency, or a whole overlay as */*::name)
+#
+# Only keyword what has no stable amd64 version. The Gentoo binhost
+# (FEATURES=getbinpkg) serves stable ::gentoo builds, so every keyword, every
+# package.use change (etc/portage/package.use/juliet) and every overlay package
+# is a source build.
+#
+# Atoms were checked against ::gentoo, ::guru and ::hyproverlay in 2026-12.
+# DNFfile entries with no Gentoo equivalent here, and where they come from instead:
+#   gum       - upstream release binary (ensure-gum, run by ensure-bootstrap-deps)
+#   rofimoji  - `uv tool install` (setup-python); not in ::gentoo or ::guru
+#   rbenv     - upstream git checkout in ~/.rbenv (setup-rbenv)
+#   sddm-wayland-generic - weston[kiosk] below + etc/sddm/gentoo-wayland.conf
+#   easyeffects, powertop - dropped: they tune the XPS 15's speakers and battery
+
+# Overlays
+# GURU: the user-run repository; niri, noctalia, keyd, fuzzel, cliphist and
+# friends live only here. Its ebuilds carry ~amd64 only.
+repo guru
+keywords */*::guru ~amd64
+# hyproverlay: hyprlock + hypridle and the hypr* libraries they need, maintained
+# here since ::gentoo dropped the hyprland stack (profiles/package.mask, 2026).
+repo hyproverlay
+keywords */*::hyproverlay ~amd64
+# noctalia needs a newer sdbus-c++ than ::gentoo has stabilized.
+keywords dev-cpp/sdbus-c++ ~amd64
+
+# Portage tooling (bootstrap also installs it first, to enable the overlays)
+app-eselect/eselect-repository
+
+# Terminal & Shell
+gui-terms/ghostty
+app-shells/fish
+app-shells/starship
+
+# Editors
+app-editors/neovim
+dev-util/tree-sitter-cli
+app-editors/neovide
+
+# Development
+dev-vcs/git
+dev-util/github-cli
+app-admin/awscli
+dev-util/git-delta
+dev-vcs/git-lfs
+dev-util/rustup ~amd64
+net-libs/nodejs
+sys-apps/yarn
+dev-build/cmake
+dev-python/pip
+# uv: Gentoo's Python is externally managed (PEP 668), so `pip install --user`
+# refuses; setup-python installs Python CLIs (sqlfluff, pipenv, rofimoji) with
+# `uv tool install` instead.
+dev-python/uv
+app-containers/docker-cli
+dev-lang/deno-bin
+dev-util/ruff
+dev-lang/go
+dev-go/golangci-lint
+# go-tools: goimports (golang-x-tools-goimports on Fedora)
+dev-go/go-tools
+
+# Window Manager / Desktop
+gui-wm/niri
+# xwayland-satellite: niri runs X11 apps through it (Fedora's niri pulls it in)
+gui-apps/xwayland-satellite
+gui-apps/hyprlock
+gui-apps/hypridle
+gui-apps/noctalia
+gui-apps/sddm
+# weston[kiosk]: the compositor sddm's Wayland greeter runs under, as
+# sddm-wayland-generic does on Fedora (etc/sddm/gentoo-wayland.conf)
+dev-libs/weston
+# adwaita-icon-theme carries the Adwaita cursors the greeter needs
+x11-themes/adwaita-icon-theme
+app-misc/keyd
+gui-apps/fuzzel
+# wtype: rofimoji types the picked character with it
+gui-apps/wtype
+lxqt-base/lxqt-policykit
+# gnome-keyring[pam] (package.use) is Fedora's gnome-keyring-pam
+gnome-base/gnome-keyring
+sys-apps/bolt
+gui-apps/wl-clipboard
+app-misc/cliphist
+media-sound/cava
+media-sound/playerctl
+app-misc/brightnessctl
+media-sound/pavucontrol
+media-video/libva-utils
+sys-apps/xdg-desktop-portal-gnome
+sys-apps/xdg-desktop-portal-gtk
+net-misc/networkmanager
+net-wireless/bluez
+media-video/pipewire
+media-video/wireplumber
+media-fonts/noto
+media-fonts/noto-emoji
+
+# Applications
+media-video/vlc
+gnome-base/nautilus
+www-client/firefox-bin
+
+# Utilities
+# curl and unzip: bootstrap's own downloads (gum, Iosevka in setup-fonts, the
+# curl-installers in 30-dev); a stage3 doesn't promise either.
+net-misc/curl
+app-arch/unzip
+sys-apps/bat
+sys-process/btop
+sys-apps/lm-sensors
+app-misc/evtest
+app-misc/tmux
+sys-apps/eza
+sys-apps/fd
+games-misc/fortune-mod
+app-misc/glow
+app-misc/jq
+sys-apps/ripgrep
+app-shells/fzf
+app-admin/stow
+net-misc/keychain
+sys-apps/flatpak
+app-shells/zoxide ~amd64

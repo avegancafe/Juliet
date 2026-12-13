@@ -1,0 +1,10 @@
+# Installed by juliet-bootstrap (setup-portage) to
+# /etc/portage/package.use/juliet. Every line here costs the binhost: the
+# package builds from source instead.
+
+# PAM module that unlocks the login keyring with the sddm password (Fedora's
+# gnome-keyring-pam).
+gnome-base/gnome-keyring pam
+# kiosk shell: sddm's Wayland greeter runs under `weston --shell=kiosk`
+# (etc/sddm/gentoo-wayland.conf).
+dev-libs/weston kiosk

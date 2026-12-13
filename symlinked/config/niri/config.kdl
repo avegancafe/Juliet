@@ -291,8 +291,10 @@ layout {
 // install, GUI service management) silently fails with no prompt.
 // Plasma's agent (polkit-kde) is still installed but only ever ran as part of
 // a Plasma session; polkit-gnome was retired from Fedora, so lxqt-policykit
-// is the maintained, DE-agnostic Qt agent.
-spawn-at-startup "/usr/libexec/lxqt-policykit-agent"
+// is the maintained, DE-agnostic Qt agent. bin/juliet-polkit-agent finds it
+// wherever the distro put it (Fedora and Gentoo both use libexec today, but
+// that path isn't promised).
+spawn-sh-at-startup "exec $HOME/.config/Juliet/bin/juliet-polkit-agent"
 spawn-at-startup "noctalia"
 // Locks with hyprlock before sleep (hypr/hypridle.conf)
 spawn-at-startup "hypridle"

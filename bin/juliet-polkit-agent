@@ -1,0 +1,15 @@
+#!/bin/sh
+# Start the polkit authentication agent niri spawns at login (niri/config.kdl).
+# A bare compositor starts no agent, so without one polkit prompts never appear.
+#
+# lxqt-policykit installs its agent under libexec, which distros place
+# differently, so look in each known spot rather than hard-coding Fedora's.
+for agent in \
+  /usr/libexec/lxqt-policykit-agent \
+  /usr/lib/lxqt-policykit/lxqt-policykit-agent \
+  /usr/lib64/lxqt-policykit/lxqt-policykit-agent \
+  "$(command -v lxqt-policykit-agent 2> /dev/null)"; do
+  [ -n "$agent" ] && [ -x "$agent" ] && exec "$agent" "$@"
+done
+echo "juliet-polkit-agent: lxqt-policykit-agent not found; install lxqt-policykit" >&2
+exit 1
