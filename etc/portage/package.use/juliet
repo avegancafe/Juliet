@@ -8,3 +8,7 @@ gnome-base/gnome-keyring pam
 # kiosk shell: sddm's Wayland greeter runs under `weston --shell=kiosk`
 # (etc/sddm/gentoo-wayland.conf).
 dev-libs/weston kiosk
+# Wire pam_gnome_keyring into Gentoo's system-login stack, which sddm's PAM file
+# includes; without it the gnome-keyring[pam] module above is never called and
+# the keyring asks to be unlocked after every login.
+sys-auth/pambase gnome-keyring

@@ -660,7 +660,8 @@ portage-installed() {
 # (a hand-written repos.conf entry) aren't eselect's, so they're left alone.
 sync-portage-repos() {
   local portagefile="$1" declared repo enabled from
-  declared=$(sed -nE 's/^repo[[:space:]]+([^[:space:]]+).*/\1/p' "$portagefile")
+  # Juliet and an extension may both declare the same overlay.
+  declared=$(sed -nE 's/^repo[[:space:]]+([^[:space:]]+).*/\1/p' "$portagefile" | sort -u)
 
   if ! command -v eselect &> /dev/null || ! eselect repository list &> /dev/null; then
     # sudo -v first: spin hides output, so a password prompt under it would hang.
@@ -779,7 +780,9 @@ setup-portage() {
   # the ones it touches get rebuilt; otherwise only what's missing.
   local -a targets=(${missing[@]+"${missing[@]}"})
   (( rc_use == 0 )) && targets=(${packages[@]+"${packages[@]}"})
-  if ! sudo emerge --newuse --verbose "${targets[@]}"; then
+  # --keep-going: one package failing to build shouldn't stop the other
+  # seventy. Resolution problems (USE, keywords) still stop it up front.
+  if ! sudo emerge --newuse --verbose --keep-going "${targets[@]}"; then
     bootstrap_error "emerge failed for the Portagefile packages" \
       "If emerge asked for USE or keyword changes, add them to Juliet's" \
       "etc/portage/package.use/juliet or the Portagefile (not by hand in /etc/portage)," \

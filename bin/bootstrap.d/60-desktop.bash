@@ -740,7 +740,13 @@ setup-nvidia-kms() {
   local prober_ok="false"
   grep -qE '^[[:space:]]*GRUB_DISABLE_OS_PROBER=("|'"'"')?false' "$grub" && prober_ok="true"
 
-  if [[ -z "$absent" && "$prober_ok" == "true" ]]; then
+  # Done only once the generated menu carries the params too: an earlier run
+  # may have edited $grub and then stopped before regenerating.
+  local cfg_ok="true"
+  for param in "${NVIDIA_KERNEL_PARAMS[@]}"; do
+    sudo grep -qF -- "$param" "$cfg" 2> /dev/null || cfg_ok="false"
+  done
+  if [[ -z "$absent" && "$prober_ok" == "true" && "$cfg_ok" == "true" ]]; then
     unchanged "already on the command line"
     return
   fi
@@ -765,20 +771,37 @@ setup-nvidia-kms() {
     else
       printf 'GRUB_DISABLE_OS_PROBER=false\n' | sudo tee -a "$grub" > /dev/null
     fi
-    command -v os-prober &> /dev/null \
-      || warn "os-prober isn't installed — grub-mkconfig won't find Windows. emerge sys-boot/os-prober."
   fi
 
+  # Never regenerate without os-prober: the new menu would lose Windows.
+  if ! command -v os-prober &> /dev/null; then
+    bootstrap_error "os-prober isn't installed, so grub.cfg wasn't regenerated (it would drop Windows)" \
+      "Run: sudo emerge sys-boot/os-prober && juliet-bootstrap --enable=nvidia-kms"
+    return
+  fi
   if ! sudo test -d "$(dirname "$cfg")"; then
     bootstrap_error "$(dirname "$cfg") doesn't exist — is /boot mounted?" \
       "Mount it, then run: sudo grub-mkconfig -o $cfg"
     return
   fi
-  sudo -v && spin "Regenerating $cfg..." sudo -n grub-mkconfig -o "$cfg" \
-    || { bootstrap_error "grub-mkconfig failed — the old $cfg is still in place" \
-      "Fix $grub (original saved as $grub.juliet-orig), then: sudo grub-mkconfig -o $cfg"; return; }
-  grep -q -i windows <(sudo cat "$cfg" 2> /dev/null) \
-    || warn "No Windows entry in $cfg — check os-prober (and that the Windows disk is attached)."
+
+  # Build the new menu beside the old one, and only swap it in if it still
+  # boots Windows whenever the old one did.
+  local new_cfg="$cfg.juliet-new"
+  if ! { sudo -v && spin "Generating a new $cfg..." sudo -n grub-mkconfig -o "$new_cfg"; }; then
+    sudo rm -f "$new_cfg"
+    bootstrap_error "grub-mkconfig failed — $cfg is unchanged" \
+      "Fix $grub (original saved as $grub.juliet-orig), then: sudo grub-mkconfig -o $cfg"
+    return
+  fi
+  if sudo grep -qi windows "$cfg" 2> /dev/null && ! sudo grep -qi windows "$new_cfg"; then
+    sudo rm -f "$new_cfg"
+    bootstrap_error "The regenerated grub.cfg had no Windows entry — kept the old $cfg" \
+      "Check os-prober finds Windows (sudo os-prober), then: juliet-bootstrap --enable=nvidia-kms"
+    return
+  fi
+  sudo mv -f "$new_cfg" "$cfg" \
+    || { bootstrap_error "Failed to move $new_cfg into place" "Run: sudo mv $new_cfg $cfg"; return; }
   notice "nvidia-drm KMS applies on the next boot."
 }
 

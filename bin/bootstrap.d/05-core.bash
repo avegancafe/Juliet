@@ -102,11 +102,16 @@ ensure-bootstrap-deps() {
       sudo dnf install -y "$tool"
     done
   elif is-gentoo; then
+    # A stage3 has no sudo, and every system step needs it.
+    if ! command -v sudo &> /dev/null; then
+      fatal "sudo isn't installed. As root: emerge app-admin/sudo, allow %wheel with visudo, usermod -aG wheel $(id -un), then re-run."
+    fi
     # git too: a stage3 has none, and the overlays setup-portage enables sync
-    # over git. gum has no ebuild, so ensure-gum fetches its release binary.
+    # over git. curl fetches gum, which has no ebuild (ensure-gum).
     local atoms=()
     command -v stow &> /dev/null || atoms+=(app-admin/stow)
     command -v git &> /dev/null || atoms+=(dev-vcs/git)
+    command -v curl &> /dev/null || atoms+=(net-misc/curl)
     if (( ${#atoms[@]} > 0 )); then
       rlog "Installing ${atoms[*]} via emerge..."
       sudo emerge --noreplace "${atoms[@]}"
