@@ -291,8 +291,10 @@ layout {
 // install, GUI service management) silently fails with no prompt.
 // Plasma's agent (polkit-kde) is still installed but only ever ran as part of
 // a Plasma session; polkit-gnome was retired from Fedora, so lxqt-policykit
-// is the maintained, DE-agnostic Qt agent.
-spawn-at-startup "/usr/libexec/lxqt-policykit-agent"
+// is the maintained, DE-agnostic Qt agent. bin/juliet-polkit-agent finds it
+// wherever the distro put it (Fedora and Gentoo both use libexec today, but
+// that path isn't promised).
+spawn-sh-at-startup "exec $HOME/.config/Juliet/bin/juliet-polkit-agent"
 spawn-at-startup "noctalia"
 // Locks with hyprlock before sleep (hypr/hypridle.conf)
 spawn-at-startup "hypridle"
@@ -735,3 +737,10 @@ layer-rule {
     match namespace="^noctalia-backdrop"
     place-within-backdrop true
 }
+
+// This machine's own overrides (e.g. a cursor size for one monitor), in the
+// untracked ~/.config/local/niri.kdl, like ghostty's ../local/ghostty/config.
+// Keep this the last line: niri merges an included section over what came
+// before it, so the local file wins (output/window-rule blocks are added, not
+// merged). Optional, so niri loads fine without it.
+include optional=true "~/.config/local/niri.kdl"

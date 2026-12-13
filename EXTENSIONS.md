@@ -47,7 +47,7 @@ Every file is optional.
 
 | File | Effect |
 |------|--------|
-| `Brewfile`, `DNFfile`, `Flatpakfile` | Appended to Juliet's. Declare taps/coprs/remotes you use: bootstrap prunes undeclared ones |
+| `Brewfile`, `DNFfile`, `Portagefile`, `Flatpakfile` | Appended to Juliet's. Declare taps/coprs/overlays (`repo`)/remotes you use: bootstrap prunes undeclared ones. A Portagefile atom's `~amd64` keyword lands in `/etc/portage/package.accept_keywords/juliet` |
 | `exclude` | Juliet packages to skip, one name per line (`codex`, or `someone/tap/thing`). Stops installs only; never uninstalls |
 | `home/<path>`, `config/<path>` | Replaces Juliet's copy of `~/<path>` / `~/.config/<path>`. The whole file is replaced: you stop getting Juliet's changes to it |
 | `claude/settings.json` | Merged into `~/.claude/settings.json` (see below) |
@@ -113,7 +113,7 @@ file, so only one active extension can ship it.
 These are kept stable for extensions: `spin "Doing x..." cmd args`,
 `substep "Doing x..."`, `skip "why"`, `notice`, `warn`,
 `bootstrap_error "summary" "hint..."` (records a failure, doesn't exit),
-`is-macos`, `is-fedora`, `gum-confirm "question?"` (respects `-y`/`-n`), and
+`is-macos`, `is-fedora`, `is-gentoo`, `is-linux` (Fedora or Gentoo), `gum-confirm "question?"` (respects `-y`/`-n`), and
 `$EXTENSION_DIR` (the running extension's directory). Anything else in `bin/juliet-bootstrap` or `bin/bootstrap.d/` may change.
 
 ## Secrets and `.env`

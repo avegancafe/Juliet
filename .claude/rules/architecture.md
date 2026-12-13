@@ -22,6 +22,7 @@ GNU Stow creates symlinks at different levels:
 - **Folder symlinks**: If target folder doesn't exist, stow symlinks the entire folder
   - Example: `~/.config/fuzzel` → `Juliet/symlinked/config/fuzzel/`
 - **File symlinks**: If target folder exists with other contents, stow creates file-level symlinks
+- **Folders apps write into** (applications/, autostart/, fish completions, ...) must not be folder symlinks, or the app's files land in the repo. List them in `JULIET_REAL_DIRS` (`bin/bootstrap.d/05-core.bash`): bootstrap keeps each a real folder and moves untracked files out of the repo into it.
 
 ### Critical Rule
 

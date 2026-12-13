@@ -1,23 +1,37 @@
 # shellcheck shell=bash disable=SC2034  # globals are shared across modules
 # Sourced by bin/juliet-bootstrap (never run directly).
-# desktop (Fedora): greeter, input remap, Plasma removal, drivers for hardware
-# that is detected (nvidia GPU, Goodix fingerprint reader), and battery power
-# settings on laptops.
+# desktop (Fedora, Gentoo): greeter, input remap, Plasma removal, drivers for
+# hardware that is detected (nvidia GPU, Goodix fingerprint reader), battery
+# power settings on laptops, and on Gentoo the system services and PAM file that
+# Fedora's packages set up on their own.
 
 # Order matters here: sddm must become the display manager before deplasma
 # removes plasma-login-manager (or there's no way to log in), and fingerprint
 # edits /etc/pam.d/sddm, which is only worth doing once sddm is the DM.
 category desktop log "🖥️ Configuring desktop..." "Configure desktop?" \
-  setup-sddm setup-deplasma setup-nvidia setup-nvidia-secureboot \
+  setup-sddm setup-deplasma setup-desktop-services setup-hyprlock-pam \
+  setup-nvidia setup-nvidia-kms setup-nvidia-secureboot \
   setup-nvidia-powermgmt setup-battery-profile setup-keyd setup-fingerprint
 
 setup-sddm() {
-  if ! is-fedora; then
+  if ! is-linux; then
     return
   fi
 
   if ! command -v sddm &> /dev/null; then
     return
+  fi
+
+  if is-gentoo; then
+    # Gentoo's sddm defaults to an X11 greeter; run it on Wayland under
+    # weston's kiosk shell (weston[kiosk] is in the Portagefile), which is what
+    # Fedora's sddm-wayland-generic package configures.
+    substep "Configuring the sddm Wayland greeter..."
+    install-system-file "$JULIET_DIR/etc/sddm/gentoo-wayland.conf" /etc/sddm.conf.d/juliet-wayland.conf
+    [[ $? -eq 1 ]] && unchanged "already configured"
+    if ! command -v weston &> /dev/null; then
+      warn "weston is missing — the sddm greeter can't start. Run: juliet-bootstrap --enable=portage"
+    fi
   fi
 
   # sddm needs a Wayland greeter session to launch niri. Every provider of
@@ -26,7 +40,7 @@ setup-sddm() {
   # asking for sddm-wayland-generic on top of it makes the whole transaction
   # unresolvable. Any provider works for our purposes, so only install the
   # generic one when the machine has none.
-  if ! rpm -q --whatprovides sddm-greeter-displayserver &> /dev/null; then
+  if is-fedora && ! rpm -q --whatprovides sddm-greeter-displayserver &> /dev/null; then
     substep "Installing sddm Wayland greeter session..."
     sudo dnf install -y sddm-wayland-generic \
       || bootstrap_error "Failed to install sddm-wayland-generic" \
@@ -106,15 +120,23 @@ setup-sddm() {
 # daemon that reads /etc/keyd, so its config can't be a stow symlink in $HOME —
 # copy the tracked config in and (re)load the service instead.
 setup-keyd() {
-  if ! is-fedora; then
+  if ! is-linux; then
     return
   fi
 
-  # keyd comes from the DNFfile (packages step); skip cleanly if it isn't here.
+  # keyd comes from the DNFfile / Portagefile (packages step); skip cleanly if
+  # it isn't here.
   if ! command -v keyd &> /dev/null; then
     return
   fi
   substep "Setting up keyd (dual-role Super: hold=Mod, tap=noctalia menu)..."
+
+  # ::guru's keyd ebuild ships an OpenRC script but may not ship upstream's
+  # systemd unit; supply it only when systemd has none.
+  if is-gentoo && ! systemctl cat keyd.service &> /dev/null; then
+    install-system-file "$JULIET_DIR/etc/keyd/keyd.service" /etc/systemd/system/keyd.service
+    sudo systemctl daemon-reload
+  fi
 
   # keyd re-emits the built-in keyboard through its own virtual device, which
   # libinput treats as external, so niri's disable-while-typing never pauses
@@ -441,7 +463,11 @@ has-nvidia-gpu() {
 NVIDIA_PACKAGES=(akmod-nvidia xorg-x11-drv-nvidia-cuda mokutil)
 
 setup-nvidia() {
-  if ! is-fedora || ! has-nvidia-gpu; then
+  if ! is-linux || ! has-nvidia-gpu; then
+    return
+  fi
+  if is-gentoo; then
+    setup-nvidia-gentoo
     return
   fi
 
@@ -619,11 +645,17 @@ setup-battery-profile() {
 # bin/sleep-drain-log (journalctl -t sleep-drain) records what each s2idle
 # sleep costs.
 
-setup-sddm-applicable() { is-fedora && command -v sddm &> /dev/null; }
+setup-sddm-applicable() { is-linux && command -v sddm &> /dev/null; }
 
 setup-deplasma-applicable() { is-fedora; }
 
-setup-nvidia-applicable() { is-fedora && has-nvidia-gpu; }
+setup-nvidia-applicable() { is-linux && has-nvidia-gpu; }
+
+setup-nvidia-kms-applicable() { is-gentoo && has-nvidia-gpu; }
+
+setup-desktop-services-applicable() { is-gentoo; }
+
+setup-hyprlock-pam-applicable() { is-gentoo && command -v hyprlock &> /dev/null; }
 
 setup-nvidia-secureboot-applicable() { is-fedora && has-nvidia-gpu; }
 
@@ -633,6 +665,205 @@ setup-battery-profile-applicable() {
   is-fedora && has-battery && rpm -q tuned-ppd &> /dev/null
 }
 
-setup-keyd-applicable() { is-fedora && command -v keyd &> /dev/null; }
+setup-keyd-applicable() { is-linux && command -v keyd &> /dev/null; }
 
 setup-fingerprint-applicable() { is-fedora && has-goodix-533c; }
+
+# =============================================================================
+# Gentoo
+# =============================================================================
+
+# The nvidia driver from ::gentoo, built against the running dist-kernel. With
+# USE=dist-kernel the package depends on the kernel's exact subslot, so every
+# gentoo-kernel-bin upgrade rebuilds it in the same emerge — the Gentoo
+# counterpart of akmods. Secure Boot (setup-nvidia-secureboot) is Fedora's
+# akmods-key problem and doesn't apply. The driver's device nodes are created
+# group video (NVreg_DeviceFileGID in its modprobe.d file), so the desktop user
+# needs that group or CUDA/NVENC fail with permission errors.
+setup-nvidia-gentoo() {
+  if portage-installed x11-drivers/nvidia-drivers; then
+    unchanged "nvidia driver installed"
+  else
+    _step_close
+    rlog "Emerging x11-drivers/nvidia-drivers..."
+    if ! juliet-emerge --noreplace --verbose x11-drivers/nvidia-drivers; then
+      bootstrap_error "Failed to emerge x11-drivers/nvidia-drivers" \
+        "Retry: sudo emerge --ask x11-drivers/nvidia-drivers"
+      return
+    fi
+    notice "Reboot to load the nvidia driver."
+  fi
+
+  if ! portageq envvar USE 2> /dev/null | tr ' ' '\n' | grep -qx dist-kernel; then
+    warn "USE=dist-kernel isn't set globally — nvidia-drivers won't rebuild with kernel upgrades."
+    warn "Add it to USE in /etc/portage/make.conf, or run 'emerge @module-rebuild' after each kernel upgrade."
+  fi
+
+  local user
+  user=$(id -un)
+  if ! id -nG "$user" | tr ' ' '\n' | grep -qx video; then
+    substep "Adding $user to the video group (nvidia device nodes)..."
+    sudo usermod -aG video "$user" \
+      || bootstrap_error "Failed to add $user to the video group" "Run: sudo usermod -aG video $user"
+    notice "Log out and back in for the video group to apply."
+  fi
+}
+
+# nvidia-drm KMS and its framebuffer console, on the kernel command line. Recent
+# drivers default both on, but niri needs them and the kernel parameter is the
+# one place that wins over any modprobe.d file, so state them anyway. Fedora's
+# akmod-nvidia adds these itself (via grubby); Gentoo's GRUB reads them from
+# GRUB_CMDLINE_LINUX in /etc/default/grub, which is edited in place (Gentoo's
+# GRUB has no /etc/default/grub.d).
+#
+# grub-mkconfig rewrites the whole menu, and since GRUB 2.06 it leaves os-prober
+# off unless GRUB_DISABLE_OS_PROBER=false — so regenerating without that line
+# would silently drop the Windows entry on this dual-boot machine. It's set
+# here before every regeneration.
+NVIDIA_KERNEL_PARAMS=(nvidia-drm.modeset=1 nvidia-drm.fbdev=1)
+
+setup-nvidia-kms() {
+  is-gentoo || return 0
+  local grub=/etc/default/grub cfg=/boot/grub/grub.cfg
+  substep "Adding nvidia-drm KMS to the kernel command line..."
+  if [[ ! -f "$grub" ]]; then
+    skip "no $grub (not GRUB?) — add ${NVIDIA_KERNEL_PARAMS[*]} to your bootloader by hand"
+    return
+  fi
+
+  local current absent="" param
+  # shellcheck disable=SC1090  # sourcing the machine's own grub defaults
+  current=$( (source "$grub" 2> /dev/null; printf '%s' "${GRUB_CMDLINE_LINUX:-}") )
+  for param in "${NVIDIA_KERNEL_PARAMS[@]}"; do
+    [[ " $current " == *" $param "* ]] || absent+="${absent:+ }$param"
+  done
+  local prober_ok="false"
+  grep -qE '^[[:space:]]*GRUB_DISABLE_OS_PROBER=("|'"'"')?false' "$grub" && prober_ok="true"
+
+  # Done only once the generated menu carries the params too: an earlier run
+  # may have edited $grub and then stopped before regenerating.
+  local cfg_ok="true"
+  for param in "${NVIDIA_KERNEL_PARAMS[@]}"; do
+    sudo grep -qF -- "$param" "$cfg" 2> /dev/null || cfg_ok="false"
+  done
+  if [[ -z "$absent" && "$prober_ok" == "true" && "$cfg_ok" == "true" ]]; then
+    unchanged "already on the command line"
+    return
+  fi
+
+  # The package-owned original, once, so a bad edit is fixable from a rescue shell.
+  sudo cp -n "$grub" "$grub.juliet-orig" &> /dev/null || true
+
+  if [[ -n "$absent" ]]; then
+    local new="${current:+$current }$absent" escaped
+    escaped=$(printf '%s' "$new" | sed 's/[\\&|]/\\&/g')
+    if grep -qE '^[[:space:]]*GRUB_CMDLINE_LINUX=' "$grub"; then
+      sudo sed -i -E "s|^[[:space:]]*GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX=\"$escaped\"|" "$grub"
+    else
+      printf 'GRUB_CMDLINE_LINUX="%s"\n' "$new" | sudo tee -a "$grub" > /dev/null
+    fi || { bootstrap_error "Failed to edit $grub" \
+      "Add ${NVIDIA_KERNEL_PARAMS[*]} to GRUB_CMDLINE_LINUX by hand, then: sudo grub-mkconfig -o $cfg"; return; }
+  fi
+
+  if [[ "$prober_ok" != "true" ]]; then
+    if grep -qE '^[[:space:]]*#?[[:space:]]*GRUB_DISABLE_OS_PROBER=' "$grub"; then
+      sudo sed -i -E 's|^[[:space:]]*#?[[:space:]]*GRUB_DISABLE_OS_PROBER=.*|GRUB_DISABLE_OS_PROBER=false|' "$grub"
+    else
+      printf 'GRUB_DISABLE_OS_PROBER=false\n' | sudo tee -a "$grub" > /dev/null
+    fi
+  fi
+
+  # Never regenerate without os-prober: the new menu would lose Windows.
+  if ! command -v os-prober &> /dev/null; then
+    bootstrap_error "os-prober isn't installed, so grub.cfg wasn't regenerated (it would drop Windows)" \
+      "Run: sudo emerge sys-boot/os-prober && juliet-bootstrap --enable=nvidia-kms"
+    return
+  fi
+  if ! sudo test -d "$(dirname "$cfg")"; then
+    bootstrap_error "$(dirname "$cfg") doesn't exist — is /boot mounted?" \
+      "Mount it, then run: sudo grub-mkconfig -o $cfg"
+    return
+  fi
+
+  # Build the new menu beside the old one, and only swap it in if it still
+  # boots Windows whenever the old one did.
+  local new_cfg="$cfg.juliet-new"
+  if ! { sudo -v && spin "Generating a new $cfg..." sudo -n grub-mkconfig -o "$new_cfg"; }; then
+    sudo rm -f "$new_cfg"
+    bootstrap_error "grub-mkconfig failed — $cfg is unchanged" \
+      "Fix $grub (original saved as $grub.juliet-orig), then: sudo grub-mkconfig -o $cfg"
+    return
+  fi
+  if sudo grep -qi windows "$cfg" 2> /dev/null && ! sudo grep -qi windows "$new_cfg"; then
+    sudo rm -f "$new_cfg"
+    bootstrap_error "The regenerated grub.cfg had no Windows entry — kept the old $cfg" \
+      "Check os-prober finds Windows (sudo os-prober), then: juliet-bootstrap --enable=nvidia-kms"
+    return
+  fi
+  sudo mv -f "$new_cfg" "$cfg" \
+    || { bootstrap_error "Failed to move $new_cfg into place" "Run: sudo mv $new_cfg $cfg"; return; }
+  notice "nvidia-drm KMS applies on the next boot."
+}
+
+# Gentoo enables nothing on install, and its packages don't apply systemd
+# presets: NetworkManager and bluetoothd stay off, and PipeWire's user units
+# have to be enabled per user (its ebuild says as much). Fedora gets all of this
+# from presets. sddm is enabled by setup-sddm.
+GENTOO_SYSTEM_SERVICES=(NetworkManager.service bluetooth.service)
+# wireplumber.service needs --force: it claims an alias another session manager
+# may already hold (pipewire's elog prescribes exactly this).
+GENTOO_USER_UNITS=(pipewire.socket pipewire-pulse.socket wireplumber.service)
+
+setup-desktop-services() {
+  is-gentoo || return 0
+  substep "Enabling desktop services..."
+  local unit changed=0
+  for unit in "${GENTOO_SYSTEM_SERVICES[@]}"; do
+    if ! systemctl cat "$unit" &> /dev/null; then
+      warn "$unit isn't installed — run: juliet-bootstrap --enable=portage"
+      continue
+    fi
+    systemctl is-enabled --quiet "$unit" && continue
+    changed=1
+    sudo systemctl enable --now "$unit" \
+      || bootstrap_error "Failed to enable $unit" "Run: sudo systemctl enable --now $unit"
+  done
+
+  # Two network managers fight over the interfaces; say so rather than
+  # disabling the one the install set up mid-bootstrap (that drops the network).
+  for unit in dhcpcd.service systemd-networkd.service; do
+    if systemctl is-enabled --quiet "$unit" 2> /dev/null \
+      && systemctl is-enabled --quiet NetworkManager.service 2> /dev/null; then
+      warn "$unit is enabled alongside NetworkManager. Once NetworkManager has the network: sudo systemctl disable --now $unit"
+    fi
+  done
+
+  if ! systemctl --user show-environment &> /dev/null; then
+    bootstrap_error "No systemd user session, so PipeWire's user units weren't enabled" \
+      "Log in on a TTY or the desktop, then: juliet-bootstrap --enable=desktop-services"
+    return
+  fi
+  for unit in "${GENTOO_USER_UNITS[@]}"; do
+    systemctl --user is-enabled --quiet "$unit" 2> /dev/null && continue
+    changed=1
+    systemctl --user --force enable --now "$unit" \
+      || bootstrap_error "Failed to enable the $unit user unit" \
+        "Run: systemctl --user --force enable --now $unit"
+  done
+  (( changed )) || unchanged "all enabled"
+}
+
+# hyprlock authenticates through /etc/pam.d/hyprlock; without that file it can
+# never accept a password, so the lock screen can't be unlocked. Upstream's
+# build installs one, but the ::hyproverlay ebuild isn't guaranteed to, so
+# supply Gentoo's equivalent only when it's missing (Fedora's comes with the
+# package, and setup-fingerprint manages it there).
+setup-hyprlock-pam() {
+  is-gentoo || return 0
+  substep "Checking hyprlock's PAM file..."
+  if [[ -f /etc/pam.d/hyprlock ]]; then
+    unchanged "present"
+    return
+  fi
+  install-system-file "$JULIET_DIR/etc/pam/hyprlock-gentoo" /etc/pam.d/hyprlock
+}

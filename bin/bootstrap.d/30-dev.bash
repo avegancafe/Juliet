@@ -4,7 +4,7 @@
 
 category dev rlog "🛠️ Installing dev tools..." "Install dev tools?" \
   setup-cargo setup-rust setup-go-tools setup-python setup-nodenv setup-node-tools \
-  setup-flyctl setup-beads setup-rex setup-rex-theme
+  setup-flyctl setup-beads setup-rbenv setup-rex setup-rex-theme
 
 setup-cargo() {
   substep "Checking cargo..."
@@ -28,7 +28,7 @@ setup-cargo() {
 }
 
 # lazysql via go install; macOS gets it from the Brewfile instead.
-setup-go-tools-applicable() { is-fedora; }
+setup-go-tools-applicable() { is-linux; }
 setup-go-tools() {
   substep "Checking Go tools..."
   if ! command -v lazysql &> /dev/null; then
@@ -51,7 +51,7 @@ setup-rust() {
   fi
 
   # tabiew (tw, used by the cq alias); macOS gets it from the Brewfile
-  if is-fedora && ! command -v tw &> /dev/null; then
+  if is-linux && ! command -v tw &> /dev/null; then
     spin "Installing tabiew (cargo)..." cargo install tabiew \
       || bootstrap_error "Failed to install tabiew — run 'cargo install tabiew' manually."
   fi
@@ -79,14 +79,32 @@ setup-python() {
     spin "Installing pipenv (pip)..." pip install --user pipenv \
       || bootstrap_error "Failed to install pipenv — run 'pip install --user pipenv' manually."
   fi
+
+  # Gentoo marks its Python externally managed (PEP 668), so `pip install
+  # --user` refuses there. uv (Portagefile) installs each CLI into its own venv
+  # under ~/.local instead. rofimoji is here too: it has no ebuild in ::gentoo
+  # or ::guru (Fedora gets it from the DNFfile).
+  if is-gentoo; then
+    local tool
+    for tool in sqlfluff pipenv rofimoji; do
+      command -v "$tool" &> /dev/null && continue
+      if ! command -v uv &> /dev/null; then
+        bootstrap_error "uv not found, so $tool can't be installed" \
+          "Install the Portagefile packages first: juliet-bootstrap --enable=portage"
+        break
+      fi
+      spin "Installing $tool (uv tool)..." uv tool install "$tool" \
+        || bootstrap_error "Failed to install $tool — run 'uv tool install $tool' manually."
+    done
+  fi
   unchanged "already installed"
 }
 
 setup-node-tools() {
   substep "Checking Node tools..."
-  # prettier/eslint (neoformat/nvim-lint) have no Fedora dnf packages; macOS
-  # gets them from the Brewfile
-  if is-fedora; then
+  # prettier/eslint (neoformat/nvim-lint) have no Fedora or Gentoo packages;
+  # macOS gets them from the Brewfile
+  if is-linux; then
     for tool in prettier eslint; do
       if ! command -v "$tool" &> /dev/null; then
         rlog "Installing $tool via npm..."
@@ -129,7 +147,7 @@ setup-flyctl() {
 # downloads a checksum-verified release binary into /usr/local/bin when that's
 # user-writable, else ~/.local/bin — no sudo either way, like setup-poetry.
 setup-beads() {
-  is-fedora || return 0
+  is-linux || return 0
   substep "Checking bd (beads)..."
   if command -v bd &> /dev/null || [[ -x "$HOME/.local/bin/bd" ]]; then
     unchanged "already installed"
@@ -140,7 +158,31 @@ setup-beads() {
       "Retry manually: curl -fsSL https://raw.githubusercontent.com/gastownhall/beads/main/scripts/install.sh | bash"
 }
 
-setup-beads-applicable() { is-fedora; }
+setup-beads-applicable() { is-linux; }
+
+# rbenv has no Gentoo ebuild (macOS and Fedora get it from their package
+# files), so Gentoo uses rbenv's documented git checkout in ~/.rbenv, with
+# ruby-build as its plugin for `rbenv install`. initializers/rbenv.fish puts
+# ~/.rbenv/bin on PATH.
+setup-rbenv() {
+  is-gentoo || return 0
+  substep "Checking rbenv..."
+  if [[ -x "$HOME/.rbenv/bin/rbenv" && -d "$HOME/.rbenv/plugins/ruby-build" ]]; then
+    unchanged "already installed"
+    return
+  fi
+  if [[ ! -x "$HOME/.rbenv/bin/rbenv" ]]; then
+    spin "Installing rbenv (git)..." git clone --depth=1 https://github.com/rbenv/rbenv.git "$HOME/.rbenv" \
+      || { bootstrap_error "Failed to clone rbenv" \
+        "Retry manually: git clone https://github.com/rbenv/rbenv.git ~/.rbenv"; return; }
+  fi
+  spin "Installing ruby-build (git)..." git clone --depth=1 https://github.com/rbenv/ruby-build.git \
+    "$HOME/.rbenv/plugins/ruby-build" \
+    || bootstrap_error "Failed to clone ruby-build" \
+      "Retry manually: git clone https://github.com/rbenv/ruby-build.git ~/.rbenv/plugins/ruby-build"
+}
+
+setup-rbenv-applicable() { is-gentoo; }
 
 # Rex (superlogical.com/rex) server and CLI. On macOS Rex is a self-contained
 # app with its own local server, so there's nothing to script there. On Fedora

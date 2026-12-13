@@ -7,7 +7,7 @@
 #   substep "Doing x..."         open a step;  skip "why"  mark it skipped
 #   notice / warn "msg"          print a note / warning
 #   bootstrap_error "summary" "hint..."   record a failure (doesn't exit)
-#   is-macos / is-fedora         OS checks
+#   is-macos / is-fedora / is-gentoo / is-linux   OS checks
 #   gum-confirm "question?"      yes/no prompt (respects -y / -n)
 #   $EXTENSION_DIR               this extension's directory
 

@@ -1,0 +1,7 @@
+#%PAM-1.0
+# Installed by juliet-bootstrap (setup-hyprlock-pam) on Gentoo when hyprlock didn't
+# ship /etc/pam.d/hyprlock itself. Without a PAM file named after it, hyprlock
+# can never accept a password and the lock screen can't be unlocked. Gentoo's
+# pambase has no authselect password-auth stack (etc/pam/hyprlock uses that on
+# Fedora); login is the standard local password stack here.
+auth        include     login

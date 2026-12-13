@@ -103,11 +103,23 @@ setup-ssh() {
     [[ -f $HOME/.ssh/$key ]] || missing+=("$key")
   done
 
+  # The key comment's email: --ssh-email, else (with -y, which must never
+  # prompt) git's user.email or user@host, else ask.
   local email="${SSH_EMAIL:-}"
-  [[ ${#missing[@]} -gt 0 ]] && _step_close # gum input / ssh-keygen prompt
+  [[ ${#missing[@]} -gt 0 ]] && _step_close # email / ssh-keygen prompt
+  if [[ ${#missing[@]} -gt 0 && -z "$email" && "$YES_ALL" == "true" ]]; then
+    email=$(git config --global user.email 2> /dev/null || true)
+    [[ -n "$email" ]] || email="$(id -un)@$(hostname 2> /dev/null || uname -n)"
+    notice "Using $email for the SSH key comments (-y; pass --ssh-email= to choose)."
+  fi
   if [[ ${#missing[@]} -gt 0 && -z "$email" ]]; then
-    email=$(gum input --prompt "What is your email for your ssh keys? " --placeholder "your_email@example.com")
-    [[ $? -ne 0 || -z "$email" ]] && on-interrupt
+    email=$(ask-input "What is your email for your ssh keys? " "your_email@example.com") \
+      || { (( $? == 130 )) && on-interrupt; }
+    if [[ -z "$email" ]]; then
+      bootstrap_error "No email given, so no SSH keys were generated" \
+        "Re-run: juliet-bootstrap --enable=ssh --ssh-email=you@example.com"
+      return
+    fi
   fi
 
   for key in "${missing[@]}"; do
@@ -176,8 +188,20 @@ setup-gpg() {
   if [[ ! -d $HOME/.gnupg ]]; then
     substep "Setting up GPG..."
     mkdir ~/.gnupg
+    chmod 700 ~/.gnupg
     touch ~/.gnupg/gpg-agent.conf
-    echo "pinentry-program /usr/local/bin/pinentry-mac" >> ~/.gnupg/gpg-agent.conf
+    # pinentry-mac is macOS-only; on Linux gpg-agent finds the distro's
+    # pinentry on its own.
+    if is-macos; then
+      echo "pinentry-program /usr/local/bin/pinentry-mac" >> ~/.gnupg/gpg-agent.conf
+    fi
+  fi
+  # Earlier bootstraps wrote the pinentry-mac line on Linux too, where it
+  # names a program that doesn't exist and breaks every passphrase prompt.
+  if ! is-macos && grep -q 'pinentry-mac' ~/.gnupg/gpg-agent.conf 2> /dev/null; then
+    substep "Removing the macOS-only pinentry-mac from gpg-agent.conf..."
+    sed -i '/pinentry-mac/d' ~/.gnupg/gpg-agent.conf
+    gpgconf --kill gpg-agent 2> /dev/null || true
   fi
 }
 

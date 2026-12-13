@@ -101,6 +101,22 @@ ensure-bootstrap-deps() {
       rlog "Installing $tool via dnf..."
       sudo dnf install -y "$tool"
     done
+  elif is-gentoo; then
+    # A stage3 has no sudo, and every system step needs it.
+    if ! command -v sudo &> /dev/null; then
+      fatal "sudo isn't installed. As root: emerge app-admin/sudo, allow %wheel with visudo, usermod -aG wheel $(id -un), then re-run."
+    fi
+    # git too: a stage3 has none, and the overlays setup-portage enables sync
+    # over git. curl fetches gum, which has no ebuild (ensure-gum).
+    local atoms=()
+    command -v stow &> /dev/null || atoms+=(app-admin/stow)
+    command -v git &> /dev/null || atoms+=(dev-vcs/git)
+    command -v curl &> /dev/null || atoms+=(net-misc/curl)
+    if (( ${#atoms[@]} > 0 )); then
+      rlog "Installing ${atoms[*]} via emerge..."
+      juliet-emerge --noreplace "${atoms[@]}"
+    fi
+    ensure-gum
   fi
   unchanged "already installed"
 }
@@ -193,6 +209,68 @@ unfold-claude-dir() {
   notice "~/.claude is now a real directory; the repo keeps only the tracked mods"
 }
 
+# Directories other programs write into at runtime. If nothing else is in one,
+# stow "folds" it: the whole directory becomes one symlink into symlinked/, and
+# every file an app or installer adds there lands in the repo as untracked
+# junk. Examples: Epiphany web apps and Zen's launcher in applications/,
+# autostart entries, completions from installers such as bun and docker,
+# GTK file-chooser bookmarks, noctalia's plugin installs. Keep each one a real
+# directory, so stow links only Juliet's tracked files inside it. Format:
+# "<stow package> <path relative to that package's target>".
+JULIET_REAL_DIRS=(
+  "home .local/share/applications"
+  "home .local/share/noctalia/plugins"
+  "config autostart"
+  "config gtk-3.0"
+  "config gtk-4.0"
+  "config fish/conf.d"
+  "config fish/completions"
+  "config fish/functions"
+)
+
+# Make $1 (a target directory) real if stow folded it into a link to $2, its
+# source in the repo. Then move out of the repo whatever in $2 git doesn't
+# track (what apps wrote through the link), so stow doesn't link it back.
+# Tracked entries stay for stow to link. Moves are renames: nothing is deleted.
+real-dir-from-fold() {
+  local dir="$1" src="$2" entry name moved=0
+  if [[ -L "$dir" ]]; then
+    # Leave any link Juliet didn't make alone.
+    [[ "$(readlink -f "$dir")" == "$(cd "$src" && pwd -P)" ]] || return 0
+    rm "$dir" || return 1
+    notice "Unfolded ~/${dir#"$HOME/"}: it was one link into Juliet, so apps wrote into the repo"
+  fi
+  mkdir -p "$dir" || return 1
+  while IFS= read -r -d '' entry; do
+    name=$(basename "$entry")
+    [[ "$name" == .DS_Store ]] && continue
+    [[ -n "$(git -C "$JULIET_DIR" ls-files -- "$entry" | head -1)" ]] && continue
+    if [[ -e "$dir/$name" || -L "$dir/$name" ]]; then
+      warn "Both $entry (untracked, in Juliet) and ~/${dir#"$HOME/"}/$name exist. Keep one and delete the other."
+      continue
+    fi
+    mv "$entry" "$dir/" && moved=$(( moved + 1 ))
+  done < <(find "$src" -mindepth 1 -maxdepth 1 -print0)
+  (( moved == 0 )) || notice "Moved $moved untracked file(s) out of Juliet into ~/${dir#"$HOME/"}"
+}
+
+# Run real-dir-from-fold for each JULIET_REAL_DIRS entry and for every
+# ancestor between it and its target root, outermost first (a folded parent
+# would otherwise hold the child inside the repo).
+keep-real-dirs() {
+  local spec pkg rel root path part
+  for spec in "${JULIET_REAL_DIRS[@]}"; do
+    pkg=${spec%% *} rel=${spec#* }
+    [[ "$pkg" == home ]] && root="$HOME" || root="$HOME/.config"
+    [[ -d "$JULIET_DIR/symlinked/$pkg/$rel" ]] || continue
+    path=""
+    for part in ${rel//\// }; do
+      path="${path:+$path/}$part"
+      real-dir-from-fold "$root/$path" "$JULIET_DIR/symlinked/$pkg/$path"
+    done
+  done
+}
+
 symlink-dotfiles() {
   substep "Symlinking dotfiles..."
   unfold-claude-dir
@@ -212,6 +290,7 @@ symlink-dotfiles() {
     rm ~/.claude/mods
   fi
   mkdir -p ~/.claude/mods 2>/dev/null || true
+  keep-real-dirs
   reclaim-stow-casualties
   prepare-extension-overrides
   local links=0
@@ -230,6 +309,39 @@ symlink-dotfiles() {
   (( links > 0 )) || unchanged "already linked"
 }
 
+# A real file where Juliet wants a link makes stow abort the *whole* package,
+# so one stock file leaves every other config unlinked. A fresh account has a
+# few: fish writes ~/.config/fish/config.fish on its first launch, distros seed
+# others from /etc/skel. Ask stow (dry run) which files are in the way and move
+# each aside to <file>.juliet-bak (or .juliet-bak.<timestamp> if that's taken),
+# so nothing is lost and the stow goes through. Only plain files are moved;
+# a conflicting directory or anything else still fails the stow, loudly.
+# Covers stow 2.4's "cannot stow X over existing target Y since neither a link
+# nor a directory" and 2.3's "existing target is neither a link nor a
+# directory: Y".
+move-stow-conflicts() {
+  local pkg="$1" target="$2" rel file bak
+  shift 2
+  while IFS= read -r rel; do
+    [[ -n "$rel" ]] || continue
+    file="$target/$rel"
+    [[ -f "$file" && ! -L "$file" ]] || continue
+    bak="$file.juliet-bak"
+    [[ -e "$bak" ]] && bak="$file.juliet-bak.$(date +%Y%m%d%H%M%S)"
+    if mv "$file" "$bak"; then
+      # shellcheck disable=SC2088  # a literal ~ is what the message means
+      [[ "$file" == "$HOME/"* ]] && file="~/${file#"$HOME"/}"
+      notice "Moved $file aside to $(basename "$bak") so Juliet's copy can be linked"
+    else
+      bootstrap_error "Could not move $file out of stow's way" \
+        "Move or delete it, then re-run: juliet-bootstrap"
+    fi
+  done < <(stow -n -v "$@" --target="$target" --dir="$HOME/.config/Juliet/symlinked" "$pkg" 2>&1 \
+    | sed -nE \
+      -e 's/^[[:space:]]*\* cannot stow .* over existing target (.*) since neither a link nor a directory.*/\1/p' \
+      -e 's/^[[:space:]]*\* existing target is neither a link nor a directory: (.*)$/\1/p')
+}
+
 # stow one package verbosely, adding the links it made to the caller's
 # `links` count. Output stays hidden unless stow fails (conflict details).
 stow-package() {
@@ -238,6 +350,7 @@ stow-package() {
   while IFS= read -r ignore; do
     [[ -n "$ignore" ]] && ignores+=("$ignore")
   done < <(stow-override-ignores "$2")
+  move-stow-conflicts "$1" "$2" "${ignores[@]}"
   out=$(stow -v "${ignores[@]}" --target="$2" --dir="$HOME/.config/Juliet/symlinked" "$1" 2>&1) || rc=$?
   links=$(( links + $(grep -c '^LINK:' <<< "$out") ))
   if (( rc != 0 )); then

@@ -1,10 +1,11 @@
 # shellcheck shell=bash disable=SC2034  # globals are shared across modules
 # Sourced by bin/juliet-bootstrap (never run directly).
-# packages: Homebrew (macOS), DNF + COPRs and Flatpak (Fedora).
+# packages: Homebrew (macOS), DNF + COPRs (Fedora), Portage + overlays
+# (Gentoo), and Flatpak (Fedora and Gentoo).
 
 category packages rlog "📦 Installing system packages..." \
-  "Install system packages from the Brewfile / DNFfile / Flatpakfile?" \
-  setup-brew setup-dnf setup-flatpak setup-brew-taps
+  "Install system packages from the Brewfile / DNFfile / Portagefile / Flatpakfile?" \
+  setup-brew setup-dnf setup-portage setup-polkit-wheel setup-flatpak setup-brew-taps
 
 # Install Homebrew and wire it into PATH if it isn't already available.
 ensure-brew() {
@@ -527,8 +528,27 @@ setup-dnf() {
   fi
 }
 
+# System-wide Flatpak changes go through polkit. On Fedora a wheel user in an
+# active local session may make them without a password (flatpak's own polkit
+# rule), so plain `flatpak` works there. On Gentoo bootstrap is often run over
+# SSH, where that rule doesn't apply and polkit's text prompt would sit hidden
+# under the spinner, so run them through sudo instead, as with emerge.
+flatpak-system() {
+  if is-gentoo; then
+    sudo -n flatpak "$@"
+  else
+    flatpak "$@"
+  fi
+}
+
 setup-flatpak() {
   substep "Setting up Flatpak packages..."
+  # One sudo prompt up front; flatpak-system then runs with sudo -n.
+  if is-gentoo && ! sudo -v; then
+    bootstrap_error "sudo not authenticated — Flatpak setup skipped" \
+      "Re-run: juliet-bootstrap --enable=flatpak"
+    return
+  fi
 
   FLATPAKFILE="$JULIET_FLATPAKFILE"
   if [[ ! -f "$FLATPAKFILE" ]]; then
@@ -543,7 +563,9 @@ setup-flatpak() {
       read -r _ name url <<< "$line"
       flatpak remotes --columns=name 2> /dev/null | grep -qxF "$name" && continue
       substep "Adding Flatpak remote: $name"
-      flatpak remote-add --if-not-exists "$name" "$url"
+      flatpak-system remote-add --if-not-exists "$name" "$url" \
+        || bootstrap_error "Failed to add Flatpak remote $name" \
+          "Run: sudo flatpak remote-add --if-not-exists $name $url"
     fi
   done < "$FLATPAKFILE"
 
@@ -555,7 +577,7 @@ setup-flatpak() {
       skip "Flatpak $line (already installed)"
       continue
     fi
-    spin "Installing Flatpak: $line..." flatpak install -y flathub "$line" \
+    spin "Installing Flatpak: $line..." flatpak-system install -y flathub "$line" \
       || bootstrap_error "Failed to install Flatpak $line" \
         "Retry manually: flatpak install flathub $line"
   done < "$FLATPAKFILE"
@@ -578,7 +600,7 @@ setup-brew-applicable() { is-macos; }
 
 setup-dnf-applicable() { is-fedora; }
 
-setup-flatpak-applicable() { is-fedora; }
+setup-flatpak-applicable() { is-linux; }
 
 # Homebrew isn't the package manager on Fedora, but it is still installed
 # there (setup-cargo leans on brew's rust), so its taps need the same
@@ -589,3 +611,258 @@ setup-brew-taps() {
   trust-brewfile-entries
   prune-undeclared-taps
 }
+
+# =============================================================================
+# Gentoo: Portage + overlays (Portagefile)
+# =============================================================================
+
+# gum has no ebuild in ::gentoo, ::guru or any maintained overlay, and bootstrap
+# needs it for its prompts before any package step runs, so Gentoo gets
+# charmbracelet's release binary, checksum-verified, in ~/.local/bin. Pinned like
+# the Nerd Fonts release; bump GUM_VERSION to upgrade.
+GUM_VERSION="2.0.2"
+
+ensure-gum() {
+  local bin_dir="$HOME/.local/bin"
+  case ":$PATH:" in
+    *":$bin_dir:"*) ;;
+    *) export PATH="$bin_dir:$PATH" ;;
+  esac
+  command -v gum &> /dev/null && return 0
+
+  local arch
+  case "$(uname -m)" in
+    x86_64) arch=x86_64 ;;
+    aarch64) arch=arm64 ;;
+    *)
+      bootstrap_error "No gum release binary for $(uname -m)" \
+        "Install gum by hand from https://github.com/charmbracelet/gum/releases"
+      return 1
+      ;;
+  esac
+  local name="gum_${GUM_VERSION}_Linux_${arch}.tar.gz"
+  local base="https://github.com/charmbracelet/gum/releases/download/v${GUM_VERSION}"
+  local tmp
+  tmp=$(mktemp -d)
+  rlog "Installing gum ${GUM_VERSION} (release binary)..."
+  if ! curl -fsSL -o "$tmp/$name" "$base/$name" \
+    || ! curl -fsSL -o "$tmp/checksums.txt" "$base/checksums.txt"; then
+    rm -rf "$tmp"
+    bootstrap_error "Failed to download gum ${GUM_VERSION}" "Fetch it from $base"
+    return 1
+  fi
+  if ! (cd "$tmp" && grep " $name\$" checksums.txt | sha256sum -c --quiet -); then
+    rm -rf "$tmp"
+    bootstrap_error "gum ${GUM_VERSION} failed its checksum — not installed" "Fetch it from $base"
+    return 1
+  fi
+  mkdir -p "$bin_dir"
+  tar -xzf "$tmp/$name" -C "$tmp" \
+    && install -m 755 "$(find "$tmp" -type f -name gum | head -1)" "$bin_dir/gum"
+  local rc=$?
+  rm -rf "$tmp"
+  if (( rc != 0 )); then
+    bootstrap_error "Failed to unpack gum ${GUM_VERSION}" "Fetch it from $base"
+    return 1
+  fi
+}
+
+# sudo emerge, from a scratch directory with stdin closed. Portage's fetcher
+# (wget) writes a wget-log into its working directory when it loses its
+# terminal, and bootstrap's cwd is usually ~/.config/Juliet: one run left 260
+# wget-log.N files in the repo. The scratch dir catches any that still appear
+# and goes away afterwards. emerge never needs stdin here (no --ask), and sudo
+# reads its password from the terminal, not stdin.
+juliet-emerge() {
+  local dir rc
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/juliet-emerge.XXXXXX") || return 1
+  (cd "$dir" && sudo emerge "$@" < /dev/null)
+  rc=$?
+  [[ -n "$dir" && -d "$dir" ]] && rm -rf "$dir"
+  return $rc
+}
+
+# Is a cat/pkg atom installed? Reads the vdb directly, so this needs neither
+# portage-utils nor portageq's ~0.3s python startup per package.
+portage-installed() {
+  local atom="${1%%::*}"
+  compgen -G "/var/db/pkg/${atom}-[0-9]*" > /dev/null
+}
+
+# Overlays named by `repo` lines are the full list, as with COPRs and taps:
+# declared ones get enabled (and synced the first time), and an overlay that
+# eselect-repository manages but no Portagefile line declares is disabled again,
+# unless an installed package still came from it. Overlays added some other way
+# (a hand-written repos.conf entry) aren't eselect's, so they're left alone.
+sync-portage-repos() {
+  local portagefile="$1" declared repo enabled from
+  # Juliet and an extension may both declare the same overlay.
+  declared=$(sed -nE 's/^repo[[:space:]]+([^[:space:]]+).*/\1/p' "$portagefile" | sort -u)
+
+  if ! command -v eselect &> /dev/null || ! eselect repository list &> /dev/null; then
+    # sudo -v first: spin hides output, so a password prompt under it would hang.
+    { sudo -v && spin "Installing eselect-repository..." \
+      juliet-emerge --noreplace --quiet app-eselect/eselect-repository dev-vcs/git; } \
+      || { bootstrap_error "Failed to install eselect-repository" \
+        "Run: sudo emerge --noreplace app-eselect/eselect-repository dev-vcs/git"; return 1; }
+  fi
+
+  # `eselect repository list -i` marks each enabled repo; the second column is
+  # its name. ::gentoo itself is always enabled and never eselect's to remove.
+  enabled=$(eselect repository list -i 2> /dev/null | awk 'NR > 1 && $1 ~ /^\[/ {print $2}')
+
+  for repo in $declared; do
+    printf '%s\n' "$enabled" | grep -qxF "$repo" && continue
+    substep "Enabling overlay $repo..."
+    if sudo eselect repository enable "$repo" > /dev/null; then
+      spin "Syncing $repo..." sudo -n emaint sync -r "$repo" \
+        || bootstrap_error "Failed to sync overlay $repo" "Run: sudo emaint sync -r $repo"
+    else
+      bootstrap_error "Failed to enable overlay $repo" "Run: sudo eselect repository enable $repo"
+    fi
+  done
+
+  for repo in $(eselect repository list -i 2> /dev/null \
+    | awk 'NR > 1 && $1 ~ /^\[/ && $2 != "gentoo" {print $2}'); do
+    printf '%s\n' "$declared" | grep -qxF "$repo" && continue
+    # Only repos eselect-repository wrote (its repos.conf/eselect-repo.conf).
+    grep -qx "\[$repo\]" /etc/portage/repos.conf/eselect-repo.conf 2> /dev/null || continue
+    from=$(grep -lx "$repo" /var/db/pkg/*/*/repository 2> /dev/null \
+      | sed -E 's#^/var/db/pkg/##; s#/repository$##' | paste -sd ' ' -)
+    if [[ -n "$from" ]]; then
+      warn "Overlay $repo isn't in the Portagefile but these came from it: $from — left enabled."
+      continue
+    fi
+    substep "Disabling overlay $repo (not declared in the Portagefile)..."
+    sudo eselect repository disable "$repo" > /dev/null \
+      || bootstrap_error "Failed to disable overlay $repo" "Run: sudo eselect repository disable $repo"
+  done
+}
+
+# /etc/portage/package.accept_keywords/juliet, generated from every keyword the
+# (combined) Portagefile names: `atom ~amd64` lines and `keywords` lines. Kept
+# generated rather than tracked so an extension's packages carry their own
+# keywords without editing Juliet.
+portage-keywords-file() {
+  awk '
+    /^[[:space:]]*(#|$)/ || /^repo[[:space:]]/ { next }
+    { sub(/#.*/, "") }
+    /^keywords[[:space:]]/ { $1 = ""; sub(/^[[:space:]]+/, ""); if (NF > 1) print; next }
+    NF > 1 { atom = $1; $1 = ""; sub(/^[[:space:]]+/, ""); print atom, $0 }
+  ' "$1"
+}
+
+# Install /etc/portage/<kind>/juliet. A fresh stage3 can have package.use as a
+# plain file rather than a directory, which `install -D` can't write into.
+install-portage-file() {
+  local src="$1" kind="$2"
+  if [[ -e "/etc/portage/$kind" && ! -d "/etc/portage/$kind" ]]; then
+    bootstrap_error "/etc/portage/$kind is a file, not a directory — can't add juliet to it" \
+      "Turn it into a directory: sudo mv /etc/portage/$kind /tmp/$kind && sudo mkdir /etc/portage/$kind && sudo mv /tmp/$kind /etc/portage/$kind/default"
+    return 2
+  fi
+  install-system-file "$src" "/etc/portage/$kind/juliet"
+}
+
+setup-portage() {
+  substep "Setting up Portage packages..."
+  ensure-gum
+
+  local portagefile="$JULIET_PORTAGEFILE"
+  if [[ ! -f "$portagefile" ]]; then
+    warn "Portagefile not found at $portagefile"
+    return
+  fi
+
+  # Keywords and USE first: overlays' packages can't be resolved without them.
+  local keywords
+  keywords=$(mktemp "${TMPDIR:-/tmp}/juliet-keywords.XXXXXX")
+  {
+    printf '# Generated by juliet-bootstrap (setup-portage) from the Portagefile.\n'
+    printf '# Edit the Portagefile (Juliet or an extension), not this file.\n'
+    portage-keywords-file "$portagefile"
+  } > "$keywords"
+  install-portage-file "$keywords" package.accept_keywords
+  local rc_kw=$?
+  rm -f "$keywords"
+  install-portage-file "$JULIET_DIR/etc/portage/package.use/juliet" package.use
+  local rc_use=$?
+  (( rc_kw == 2 || rc_use == 2 )) && return
+  # Per-package build environments (e.g. neovide under clang): the env file
+  # first, then the package.env line that names it.
+  local conf
+  for conf in "$JULIET_DIR"/etc/portage/env/*.conf; do
+    [[ -f "$conf" ]] || continue
+    install-system-file "$conf" "/etc/portage/env/$(basename "$conf")"
+    (( $? == 2 )) && return
+  done
+  install-portage-file "$JULIET_DIR/etc/portage/package.env/juliet" package.env
+  (( $? == 2 )) && return
+
+  sync-portage-repos "$portagefile" || return
+
+  local packages=() missing=() line atom
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%%#*}"
+    [[ "$line" =~ ^[[:space:]]*$ || "$line" =~ ^(repo|keywords)[[:space:]] ]] && continue
+    read -r atom _ <<< "$line"
+    packages+=("$atom")
+  done < "$portagefile"
+
+  for atom in ${packages[@]+"${packages[@]}"}; do
+    portage-installed "$atom" || missing+=("$atom")
+  done
+  if [[ ${#missing[@]} -eq 0 && $rc_use -eq 1 ]]; then
+    unchanged "all ${#packages[@]} installed"
+    return
+  fi
+
+  # In the foreground, not behind spin: a first run builds for an hour or
+  # more, and emerge's own progress and errors are the only useful output.
+  _step_close
+  rlog "Emerging ${#missing[@]} Portage package(s)..."
+  # --newuse implies --selective: installed packages are skipped unless their
+  # USE changed. When package.use/juliet changed, hand emerge every package so
+  # the ones it touches get rebuilt; otherwise only what's missing.
+  local -a targets=(${missing[@]+"${missing[@]}"})
+  (( rc_use == 0 )) && targets=(${packages[@]+"${packages[@]}"})
+  # --keep-going: one package failing to build shouldn't stop the other
+  # seventy. Resolution problems (USE, keywords) still stop it up front.
+  if ! juliet-emerge --newuse --verbose --keep-going "${targets[@]}"; then
+    bootstrap_error "emerge failed for the Portagefile packages" \
+      "If emerge asked for USE or keyword changes, add them to Juliet's" \
+      "etc/portage/package.use/juliet or the Portagefile (not by hand in /etc/portage)," \
+      "then re-run: juliet-bootstrap --enable=portage"
+  fi
+}
+
+setup-portage-applicable() { is-gentoo; }
+
+# Make wheel polkit's admin group on Gentoo (etc/polkit/49-juliet-wheel.rules).
+# Without it every polkit admin prompt asks for root's password, which a locked
+# root can't give: the niri polkit agent's prompts (and any GUI action that
+# needs an admin) can never succeed. polkitd watches rules.d and reloads on its
+# own. Fedora ships the same rule.
+setup-polkit-wheel() {
+  is-gentoo || return 0
+  substep "Making wheel the polkit admin group..."
+  if [[ ! -d /etc/polkit-1 ]]; then
+    skip "polkit isn't installed"
+    return
+  fi
+  # rules.d is polkitd's own 0700 directory, so even comparing needs root
+  # (install-system-file's plain cmp would always see a difference).
+  local src="$JULIET_DIR/etc/polkit/49-juliet-wheel.rules"
+  local dest=/etc/polkit-1/rules.d/49-juliet-wheel.rules
+  if sudo cmp -s "$src" "$dest"; then
+    unchanged "already set"
+  else
+    sudo install -D -m 644 "$src" "$dest" \
+      || bootstrap_error "Failed to install $dest" "Copy it manually: sudo install -D -m 644 $src $dest"
+  fi
+  if ! id -nG | tr ' ' '\n' | grep -qx wheel; then
+    warn "$(id -un) isn't in wheel, so polkit (and sudo) won't accept their password."
+  fi
+}
+
+setup-polkit-wheel-applicable() { is-gentoo; }

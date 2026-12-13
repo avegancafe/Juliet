@@ -8,7 +8,11 @@ category opencode rlog "🤖 Setting up opencode..." "Set up opencode?" \
 setup-opencode() {
   if ! command -v opencode &> /dev/null; then
     rlog "Installing opencode CLI..."
-    curl -fsSL https://opencode.ai/install | bash
+    # --no-modify-path: the installer appends fish_add_path to
+    # ~/.config/fish/config.fish, which is a stow link, so the edit lands in
+    # this repo (and blocks the next git pull). config.fish already puts
+    # ~/.opencode/bin on PATH.
+    curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path
   else
     skip "opencode already installed"
   fi

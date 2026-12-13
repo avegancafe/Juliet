@@ -1,0 +1,12 @@
+// Installed by juliet-bootstrap (setup-polkit-wheel) on Gentoo to
+// /etc/polkit-1/rules.d/49-juliet-wheel.rules.
+//
+// Gentoo's polkit asks for root's password whenever an action needs an
+// administrator (its stock 50-default.rules names unix-user:0), and root is
+// locked here, so every such prompt (Flatpak, mounting a drive, NetworkManager
+// system connections) was unanswerable. Fedora's polkit already makes wheel
+// the admin group; this does the same, so a wheel user authenticates with
+// their own password, as with sudo. Sorts before 50-default.rules, so it wins.
+polkit.addAdminRule(function(action, subject) {
+    return ["unix-group:wheel"];
+});

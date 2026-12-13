@@ -1,6 +1,6 @@
 # Juliet Dotfiles
 
-Portable development environment for Kyle's personal systems. The goal is that a fresh machine — macOS or Fedora — can be brought to a fully working, consistent setup by cloning this repo and running `bin/juliet-bootstrap`. Configs are managed via GNU Stow symlinks; packages, tooling, and desktop setup are scripted per-OS.
+Portable development environment for Kyle's personal systems. The goal is that a fresh machine — macOS, Fedora or Gentoo — can be brought to a fully working, consistent setup by cloning this repo and running `bin/juliet-bootstrap`. Configs are managed via GNU Stow symlinks; packages, tooling, and desktop setup are scripted per-OS.
 
 ## System changes: Juliet-managed or ad-hoc? Decide every time.
 
@@ -17,12 +17,12 @@ Portable development environment for Kyle's personal systems. The goal is that a
 
 | Change | Home in Juliet |
 |--------|----------------|
-| A package | `Brewfile` (macOS) / `DNFfile` (Fedora — incl. `copr` lines) / `Flatpakfile` |
+| A package | `Brewfile` (macOS) / `DNFfile` (Fedora — incl. `copr` lines) / `Portagefile` (Gentoo — incl. `repo` overlay lines and `~amd64` keywords) / `Flatpakfile` (Fedora and Gentoo) |
 | A user-level config file | `symlinked/` via stow (see the architecture rules) |
 | Anything else system-level — a service, a file under `/etc`, a system default, input remapping, a daemon | a `setup-*` step in its category's `bin/bootstrap.d/<NN>-<category>.bash` module, listed in that module's `category` line (plus a `<step>-applicable` check if it only fits some machines); a tracked file it installs lives in `etc/<app>/` and goes through `install-system-file` (see `setup-keyd` for the pattern) |
 | A preference only one person has — Kyle's personal apps/accounts (e.g. HEY), or another user's | that person's **extension** repo, not Juliet: Kyle's is `avegancafe/juliet-kyle`. Contract in `EXTENSIONS.md` |
 
-**Package sources are declarative, both ways.** Bootstrap treats the `tap` lines in the `Brewfile` and the `copr` lines in the `DNFfile` as the full list: what's declared gets enabled (and, for Homebrew 7, its tap-qualified formulae trusted), and what's enabled on the machine but *not* declared gets untapped / `dnf copr remove`d — packages still coming from it are re-homed onto the remaining repos first, and a repo that is the only source of something installed is left alone with a warning. So tapping or enabling something by hand doesn't stick: declare it in the `Brewfile` / `DNFfile` instead.
+**Package sources are declarative, both ways.** Bootstrap treats the `tap` lines in the `Brewfile` and the `copr` lines in the `DNFfile` as the full list: what's declared gets enabled (and, for Homebrew 7, its tap-qualified formulae trusted), and what's enabled on the machine but *not* declared gets untapped / `dnf copr remove`d — packages still coming from it are re-homed onto the remaining repos first, and a repo that is the only source of something installed is left alone with a warning. The `repo` lines in the `Portagefile` work the same way for overlays enabled with `eselect repository` (an undeclared one that still owns installed packages is left enabled with a warning). So tapping or enabling something by hand doesn't stick: declare it in the `Brewfile` / `DNFfile` / `Portagefile` instead.
 
 **Practical note on sudo:** system changes need root, and Claude Code's Bash tool runs non-interactively — it *cannot* run `sudo` (the password prompt has no TTY, and the `!`-prefix trick fails the same way). So the workflow is always: script the change into bootstrap, then have the user run `juliet-bootstrap` (or the relevant `--enable=<category>`). Don't hand the user one-off `sudo` commands to paste when the change belongs in bootstrap — put it there first.
 
@@ -47,6 +47,7 @@ Portable development environment for Kyle's personal systems. The goal is that a
 
 - **macOS**: `brew bundle --file ~/.config/Juliet/Brewfile`
 - **Fedora**: Packages listed in `DNFfile`
+- **Gentoo**: Packages listed in `Portagefile` (USE changes in `etc/portage/package.use/juliet`); `is-gentoo` / `is-linux` gate steps in `bin/bootstrap.d/00-common.bash`
 
 ## Skills and the `noelle` agent
 
