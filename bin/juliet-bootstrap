@@ -35,6 +35,32 @@ gum-confirm() {
   return $rc
 }
 
+# Ask for a line of text. gum input first; if gum fails (gum 2.0.2 panics with
+# "makeslice: len out of range" in some terminals, e.g. over SSH in a split
+# pane) or isn't installed, fall back to a plain read from the terminal, so a
+# broken prompt can't cancel bootstrap. Called in $(...), so it can't cancel
+# the run itself: it returns 130 on Ctrl+C for the caller to act on.
+#   email=$(ask-input "<prompt>" ["<placeholder>"]) || { (( $? == 130 )) && on-interrupt; }
+ask-input() {
+  local prompt="$1" placeholder="${2:-}" answer rc
+  if command -v gum &> /dev/null; then
+    answer=$(gum input --prompt "$prompt" --placeholder "$placeholder" 2> /dev/null)
+    rc=$?
+    (( rc == 130 )) && return 130
+    if (( rc == 0 )) && [[ -n "$answer" ]]; then
+      printf '%s\n' "$answer"
+      return 0
+    fi
+  fi
+  if ! { exec 3< /dev/tty; } 2> /dev/null; then
+    return 1
+  fi
+  printf '%s' "$prompt" > /dev/tty
+  IFS= read -r answer <&3 || { exec 3<&-; return 1; }
+  exec 3<&-
+  printf '%s\n' "$answer"
+}
+
 # Non-fatal error handling: an optional step that fails shouldn't abort the
 # whole bootstrap. Guard such steps with
 #   <step> || bootstrap_error "<summary>" ["<detail line>"...]
