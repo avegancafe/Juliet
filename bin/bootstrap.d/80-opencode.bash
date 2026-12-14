@@ -43,6 +43,16 @@ setup-opencode() {
     rm "$oc_json"
   fi
 
+  # Migration: stow folds ~/.config/opencode/plugins into one directory link
+  # while Juliet ships a plugin there. Dropping the last one (cmux.js) left that
+  # link dangling, and other tools (j2 bootstrap's elevated-access lock) can't
+  # create files under it. Remove a Juliet-owned plugins link whose target is gone.
+  local oc_plugins="$HOME/.config/opencode/plugins"
+  if [[ -L "$oc_plugins" && ! -e "$oc_plugins" && "$(readlink "$oc_plugins")" == *Juliet/symlinked/* ]]; then
+    rlog "Removing dangling Juliet stow link for opencode/plugins (no Juliet plugins left)"
+    rm "$oc_plugins"
+  fi
+
   # tui.json is SEEDED (copied once), never symlinked: opencode itself writes
   # tui.json (deprecated-key migrations), and a write through a symlink would
   # dirty this repo. After the seed, your theme settings are yours.
