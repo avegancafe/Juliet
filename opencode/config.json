@@ -12,10 +12,32 @@
       "model": "fireworks-ai/accounts/fireworks/routers/deepseek-flash-latest#max"
     }
   },
-  "enabled_providers": [
-    "anthropic",
-    "openai",
-    "fireworks-ai"
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "anthropic",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "openai",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "fireworks-ai",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "google-vertex",
+      "effect": "allow"
+    }
   ],
   "providers": {
     "anthropic": {
