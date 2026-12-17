@@ -773,36 +773,43 @@ setup-nvidia-kms() {
     fi
   fi
 
-  # Never regenerate without os-prober: the new menu would lose Windows.
+  regenerate-grub-cfg nvidia-kms || return
+  notice "nvidia-drm KMS applies on the next boot."
+}
+
+# Regenerate /boot/grub/grub.cfg after an edit to /etc/default/grub. The new
+# menu is built beside the old one and only swapped in if it still boots
+# Windows whenever the old one did; it never regenerates without os-prober,
+# since the new menu would lose Windows. $1 is the step to re-run after a fix.
+# Returns non-zero (already reported) when grub.cfg was left as it was.
+regenerate-grub-cfg() {
+  local step="$1" grub=/etc/default/grub cfg=/boot/grub/grub.cfg
   if ! command -v os-prober &> /dev/null; then
     bootstrap_error "os-prober isn't installed, so grub.cfg wasn't regenerated (it would drop Windows)" \
-      "Run: sudo emerge sys-boot/os-prober && juliet-bootstrap --enable=nvidia-kms"
-    return
+      "Run: sudo emerge sys-boot/os-prober && juliet-bootstrap --enable=$step"
+    return 1
   fi
   if ! sudo test -d "$(dirname "$cfg")"; then
     bootstrap_error "$(dirname "$cfg") doesn't exist — is /boot mounted?" \
       "Mount it, then run: sudo grub-mkconfig -o $cfg"
-    return
+    return 1
   fi
 
-  # Build the new menu beside the old one, and only swap it in if it still
-  # boots Windows whenever the old one did.
   local new_cfg="$cfg.juliet-new"
   if ! { sudo -v && spin "Generating a new $cfg..." sudo -n grub-mkconfig -o "$new_cfg"; }; then
     sudo rm -f "$new_cfg"
     bootstrap_error "grub-mkconfig failed — $cfg is unchanged" \
       "Fix $grub (original saved as $grub.juliet-orig), then: sudo grub-mkconfig -o $cfg"
-    return
+    return 1
   fi
   if sudo grep -qi windows "$cfg" 2> /dev/null && ! sudo grep -qi windows "$new_cfg"; then
     sudo rm -f "$new_cfg"
     bootstrap_error "The regenerated grub.cfg had no Windows entry — kept the old $cfg" \
-      "Check os-prober finds Windows (sudo os-prober), then: juliet-bootstrap --enable=nvidia-kms"
-    return
+      "Check os-prober finds Windows (sudo os-prober), then: juliet-bootstrap --enable=$step"
+    return 1
   fi
   sudo mv -f "$new_cfg" "$cfg" \
-    || { bootstrap_error "Failed to move $new_cfg into place" "Run: sudo mv $new_cfg $cfg"; return; }
-  notice "nvidia-drm KMS applies on the next boot."
+    || { bootstrap_error "Failed to move $new_cfg into place" "Run: sudo mv $new_cfg $cfg"; return 1; }
 }
 
 # Gentoo enables nothing on install, and its packages don't apply systemd
@@ -814,6 +821,12 @@ GENTOO_SYSTEM_SERVICES=(NetworkManager.service bluetooth.service power-profiles-
 # wireplumber.service needs --force: it claims an alias another session manager
 # may already hold (pipewire's elog prescribes exactly this).
 GENTOO_USER_UNITS=(pipewire.socket pipewire-pulse.socket wireplumber.service)
+# Network stacks that duplicate NetworkManager. A Gentoo systemd stage enables
+# systemd-networkd and its wait-online service even though it manages no link
+# here; disabled by setup-desktop-services once NetworkManager is up.
+GENTOO_RIVAL_NETWORK_UNITS=(dhcpcd.service systemd-networkd-wait-online.service
+  systemd-networkd.service systemd-networkd.socket systemd-networkd-varlink.socket
+  systemd-networkd-varlink-metrics.socket systemd-networkd-resolve-hook.socket)
 
 setup-desktop-services() {
   is-gentoo || return 0
@@ -830,14 +843,26 @@ setup-desktop-services() {
       || bootstrap_error "Failed to enable $unit" "Run: sudo systemctl enable --now $unit"
   done
 
-  # Two network managers fight over the interfaces; say so rather than
-  # disabling the one the install set up mid-bootstrap (that drops the network).
-  for unit in dhcpcd.service systemd-networkd.service; do
-    if systemctl is-enabled --quiet "$unit" 2> /dev/null \
-      && systemctl is-enabled --quiet NetworkManager.service 2> /dev/null; then
-      warn "$unit is enabled alongside NetworkManager. Once NetworkManager has the network: sudo systemctl disable --now $unit"
-    fi
+  # Two network managers fight over the interfaces, and a second wait-online
+  # service holds up boot for nothing. Once NetworkManager is running it owns
+  # the network, so the others are turned off then — never before, or
+  # bootstrap would drop the connection the install set up.
+  local nm_up=false
+  systemctl is-active --quiet NetworkManager.service 2> /dev/null && nm_up=true
+  local -a rivals=()
+  for unit in "${GENTOO_RIVAL_NETWORK_UNITS[@]}"; do
+    { systemctl is-enabled --quiet "$unit" || systemctl is-active --quiet "$unit"; } 2> /dev/null \
+      && rivals+=("$unit")
   done
+  if (( ${#rivals[@]} )) && [[ "$nm_up" != true ]]; then
+    warn "${rivals[*]} enabled alongside NetworkManager. Once NetworkManager has the network: juliet-bootstrap --enable=desktop-services"
+  elif (( ${#rivals[@]} )); then
+    # One call, so systemd stops the sockets and the service together: stopped
+    # one at a time, a socket still listening starts networkd straight back up.
+    changed=1
+    sudo systemctl disable --now "${rivals[@]}" &> /dev/null \
+      || bootstrap_error "Failed to disable ${rivals[*]}" "Run: sudo systemctl disable --now ${rivals[*]}"
+  fi
 
   if ! systemctl --user show-environment &> /dev/null; then
     bootstrap_error "No systemd user session, so PipeWire's user units weren't enabled" \

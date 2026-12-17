@@ -122,6 +122,8 @@ app-arch/unzip
 sys-apps/bat
 sys-process/btop
 sys-apps/lm-sensors
+# zram swap, configured by setup-zram (Fedora preinstalls zram-generator)
+sys-apps/zram-generator
 app-misc/evtest
 app-misc/tmux
 sys-apps/eza

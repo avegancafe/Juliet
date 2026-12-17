@@ -1,0 +1,19 @@
+# Installed by juliet-bootstrap (setup-portage-tmpfs) to
+# /etc/systemd/system/var-tmp-portage.mount.
+#
+# Portage builds in RAM: faster unpacking, compiling and linking, and no
+# build-tree writes to the SSD. 16G holds every source build this setup does;
+# tmpfs only takes memory for what's in it, and zram (setup-zram) backs it up.
+# 250 is Gentoo's fixed uid/gid for the portage user (acct-user/portage).
+[Unit]
+Description=Portage build directory in RAM
+Before=local-fs.target
+
+[Mount]
+What=tmpfs
+Where=/var/tmp/portage
+Type=tmpfs
+Options=size=16G,uid=250,gid=250,mode=0775,noatime
+
+[Install]
+WantedBy=local-fs.target
