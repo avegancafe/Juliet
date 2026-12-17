@@ -9,7 +9,12 @@ setup-git() {
   if [[ -f ~/.config/local/gitconfig ]]; then
     unchanged "already configured"
   else
-    cp ~/.config/Juliet/.gitconfig__local ~/.config/local/gitconfig
+    # Seeded here: the .gitconfig__local template is no longer tracked (80c2dd0).
+    # Identity ([user] name/email) comes from the extension's gitconfig.
+    cat > ~/.config/local/gitconfig << 'GITCONFIG'
+# Machine-local git overrides, included last by ~/.gitconfig so they win.
+# Keep only settings specific to this machine.
+GITCONFIG
   fi
 }
 

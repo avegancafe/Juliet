@@ -808,8 +808,9 @@ setup-nvidia-kms() {
 # Gentoo enables nothing on install, and its packages don't apply systemd
 # presets: NetworkManager and bluetoothd stay off, and PipeWire's user units
 # have to be enabled per user (its ebuild says as much). Fedora gets all of this
-# from presets. sddm is enabled by setup-sddm.
-GENTOO_SYSTEM_SERVICES=(NetworkManager.service bluetooth.service)
+# from presets. sddm is enabled by setup-sddm. power-profiles-daemon backs
+# noctalia's power_profile widget (tuned-ppd's job on Fedora).
+GENTOO_SYSTEM_SERVICES=(NetworkManager.service bluetooth.service power-profiles-daemon.service)
 # wireplumber.service needs --force: it claims an alias another session manager
 # may already hold (pipewire's elog prescribes exactly this).
 GENTOO_USER_UNITS=(pipewire.socket pipewire-pulse.socket wireplumber.service)

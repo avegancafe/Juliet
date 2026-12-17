@@ -89,6 +89,10 @@ lxqt-base/lxqt-policykit
 # gnome-keyring[pam] (package.use) is Fedora's gnome-keyring-pam
 gnome-base/gnome-keyring
 sys-apps/bolt
+# power-profiles-daemon: backs noctalia's power_profile bar widget (Fedora gets
+# the same D-Bus API from tuned-ppd, preinstalled). Enabled by
+# setup-desktop-services.
+sys-power/power-profiles-daemon
 gui-apps/wl-clipboard
 app-misc/cliphist
 media-sound/cava
