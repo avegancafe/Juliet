@@ -434,7 +434,7 @@ setup-deplasma() {
 #   1. Small TTF/OTFs vendored in etc/fonts (3270, Berkeley Mono, JetBrains
 #      Mono, MonoLisa) — copied straight in.
 #   2. Iosevka Nerd Font Mono — the primary terminal/editor font
-#      (ghostty font-family, neovide guifont). Its v3.x weights are ~13MB
+#      (ghostty font-family). Its v3.x weights are ~13MB
 #      each, too big to vendor, so the four core Mono weights are pulled from
 #      the pinned Nerd Fonts release and cached. The 374MB zip is only fetched
 #      when Iosevka isn't already installed, so re-runs are cheap.

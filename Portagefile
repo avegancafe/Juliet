@@ -16,7 +16,6 @@
 # DNFfile entries with no Gentoo equivalent here, and where they come from instead:
 #   gum       - upstream release binary (ensure-gum, run by ensure-bootstrap-deps)
 #   rofimoji  - `uv tool install` (setup-python); not in ::gentoo or ::guru
-#   rbenv     - upstream git checkout in ~/.rbenv (setup-rbenv)
 #   sddm-wayland-generic - weston[kiosk] below + etc/sddm/gentoo-wayland.conf
 #   easyeffects, powertop - dropped: they tune the XPS 15's speakers and battery
 
@@ -43,7 +42,6 @@ app-shells/starship
 # Editors
 app-editors/neovim
 dev-util/tree-sitter-cli
-app-editors/neovide
 
 # Development
 dev-vcs/git
@@ -65,7 +63,7 @@ dev-lang/deno-bin
 dev-util/ruff
 dev-lang/go
 dev-go/golangci-lint
-# go-tools: goimports (golang-x-tools-goimports on Fedora)
+# go-tools: the goimports command (golang-x-tools-goimports on Fedora)
 dev-go/go-tools
 
 # Window Manager / Desktop

@@ -88,7 +88,6 @@ $ ~/.config/Juliet/bin/juliet-bootstrap
 ### Editor & Development Environment
 
 **Editor Tools:**
-- **`nv`** - Launch Neovide GUI editor, auto-installs if missing
 - **`vim`** - Alias for nvim
 
 **Neovim Management:**

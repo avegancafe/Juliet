@@ -14,9 +14,6 @@ copr scottames/ghostty
 # copr above).
 copr scottames/hypr
 copr phracek/PyCharm
-# neovide has no official Fedora package; agraven/neovide is abandoned (empty
-# f44 repo) — bijumon/neovide-release tracks upstream releases with f44 builds
-copr bijumon/neovide-release
 copr pgdev/deno
 # keyd (key remapper) isn't in Fedora's repos; alternateved/keyd is the COPR the
 # upstream keyd README points to and it ships f44 builds
@@ -30,7 +27,6 @@ starship
 # Editors
 neovim
 tree-sitter-cli
-neovide
 
 # Development
 git
@@ -41,7 +37,6 @@ git-lfs
 rustup
 nodejs
 yarnpkg
-rbenv
 cmake
 python3-pip
 docker-cli

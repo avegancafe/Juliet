@@ -3,8 +3,8 @@
 # dev: language toolchains and CLI dev tools.
 
 category dev rlog "🛠️ Installing dev tools..." "Install dev tools?" \
-  setup-cargo setup-rust setup-go-tools setup-python setup-nodenv setup-node-tools \
-  setup-flyctl setup-beads setup-rbenv setup-rex setup-rex-theme
+  setup-cargo setup-rust setup-python setup-nodenv setup-node-tools \
+  setup-flyctl setup-beads setup-rex setup-rex-theme
 
 setup-cargo() {
   substep "Checking cargo..."
@@ -27,17 +27,6 @@ setup-cargo() {
   unchanged "up to date"
 }
 
-# lazysql via go install; macOS gets it from the Brewfile instead.
-setup-go-tools-applicable() { is-linux; }
-setup-go-tools() {
-  substep "Checking Go tools..."
-  if ! command -v lazysql &> /dev/null; then
-    spin "Installing lazysql (go)..." go install github.com/jorgerojas26/lazysql@latest \
-      || bootstrap_error "Failed to install lazysql — run 'go install github.com/jorgerojas26/lazysql@latest' manually."
-  fi
-  unchanged "already installed"
-}
-
 setup-rust() {
   substep "Checking Rust tools..."
   if ! command -v stylua &> /dev/null; then
@@ -49,23 +38,11 @@ setup-rust() {
     spin "Installing silicon (cargo)..." cargo install silicon \
       || bootstrap_error "Failed to install silicon — run 'cargo install silicon' manually."
   fi
-
-  # tabiew (tw, used by the cq alias); macOS gets it from the Brewfile
-  if is-linux && ! command -v tw &> /dev/null; then
-    spin "Installing tabiew (cargo)..." cargo install tabiew \
-      || bootstrap_error "Failed to install tabiew — run 'cargo install tabiew' manually."
-  fi
   unchanged "already installed"
 }
 
 setup-python() {
   substep "Checking Python tools..."
-  if ! command -v poetry &> /dev/null; then
-    spin "Installing poetry..." sh -c 'curl -sSL https://install.python-poetry.org | python3 -' \
-      || bootstrap_error "Failed to install poetry" \
-        "Retry manually: curl -sSL https://install.python-poetry.org | python3 -"
-  fi
-
   # sqlfluff (neoformat's SQL formatter) has no Fedora dnf package; macOS gets
   # it from the Brewfile
   if is-fedora && ! command -v sqlfluff &> /dev/null; then
@@ -145,7 +122,7 @@ setup-flyctl() {
 # bd (beads) is this repo's issue tracker. macOS gets it from the Brewfile;
 # Fedora has no dnf or copr package, so use the upstream installer, which
 # downloads a checksum-verified release binary into /usr/local/bin when that's
-# user-writable, else ~/.local/bin — no sudo either way, like setup-poetry.
+# user-writable, else ~/.local/bin — no sudo either way.
 setup-beads() {
   is-linux || return 0
   substep "Checking bd (beads)..."
@@ -159,30 +136,6 @@ setup-beads() {
 }
 
 setup-beads-applicable() { is-linux; }
-
-# rbenv has no Gentoo ebuild (macOS and Fedora get it from their package
-# files), so Gentoo uses rbenv's documented git checkout in ~/.rbenv, with
-# ruby-build as its plugin for `rbenv install`. initializers/rbenv.fish puts
-# ~/.rbenv/bin on PATH.
-setup-rbenv() {
-  is-gentoo || return 0
-  substep "Checking rbenv..."
-  if [[ -x "$HOME/.rbenv/bin/rbenv" && -d "$HOME/.rbenv/plugins/ruby-build" ]]; then
-    unchanged "already installed"
-    return
-  fi
-  if [[ ! -x "$HOME/.rbenv/bin/rbenv" ]]; then
-    spin "Installing rbenv (git)..." git clone --depth=1 https://github.com/rbenv/rbenv.git "$HOME/.rbenv" \
-      || { bootstrap_error "Failed to clone rbenv" \
-        "Retry manually: git clone https://github.com/rbenv/rbenv.git ~/.rbenv"; return; }
-  fi
-  spin "Installing ruby-build (git)..." git clone --depth=1 https://github.com/rbenv/ruby-build.git \
-    "$HOME/.rbenv/plugins/ruby-build" \
-    || bootstrap_error "Failed to clone ruby-build" \
-      "Retry manually: git clone https://github.com/rbenv/ruby-build.git ~/.rbenv/plugins/ruby-build"
-}
-
-setup-rbenv-applicable() { is-gentoo; }
 
 # Rex (superlogical.com/rex) server and CLI. On macOS Rex is a self-contained
 # app with its own local server, so there's nothing to script there. On Fedora
