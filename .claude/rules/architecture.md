@@ -11,7 +11,7 @@ Juliet/
 │   └── bootstrap.d/ # juliet-bootstrap's steps: one module per category
 ├── etc/             # Assets (fonts, themes, wallpapers)
 ├── Brewfile         # Homebrew packages (macOS)
-├── DNFfile          # DNF packages (Fedora)
+├── Portagefile      # Portage packages (Gentoo)
 └── _util.bash       # Shared bash utilities
 ```
 

@@ -1,8 +1,6 @@
 # shellcheck shell=bash disable=SC2034  # globals are shared across modules
 # Sourced by bin/juliet-bootstrap (never run directly).
-# performance (Gentoo): a faster boot and quicker builds. Fedora already ships
-# zram swap by default, and its packages can't take a newer CPU baseline, so
-# these steps are Gentoo-only. No initramfs step: Gentoo's dracut is already
+# performance (Gentoo): a faster boot and quicker builds. No initramfs step: Gentoo's dracut is already
 # host-only (hostonly="yes" in /usr/lib/dracut/dracut.conf.d/01-gentoo.conf).
 category performance log "⚡ Tuning boot and build performance..." "Tune boot and build performance?" \
   setup-grub-timeout setup-efi-automount \

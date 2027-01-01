@@ -4,7 +4,7 @@
 
 category dev rlog "🛠️ Installing dev tools..." "Install dev tools?" \
   setup-cargo setup-rust setup-go-tools setup-python setup-nodenv setup-node-tools \
-  setup-flyctl setup-beads setup-rbenv setup-rex setup-rex-theme
+  setup-flyctl setup-beads setup-rbenv setup-rex-theme
 
 setup-cargo() {
   substep "Checking cargo..."
@@ -66,24 +66,11 @@ setup-python() {
         "Retry manually: curl -sSL https://install.python-poetry.org | python3 -"
   fi
 
-  # sqlfluff (neoformat's SQL formatter) has no Fedora dnf package; macOS gets
-  # it from the Brewfile
-  if is-fedora && ! command -v sqlfluff &> /dev/null; then
-    spin "Installing sqlfluff (pip)..." pip install --user sqlfluff \
-      || bootstrap_error "Failed to install sqlfluff — run 'pip install --user sqlfluff' manually."
-  fi
-
-  # pipenv (the pv alias) was dropped from Fedora's repos entirely; macOS gets
-  # it from the Brewfile
-  if is-fedora && ! command -v pipenv &> /dev/null; then
-    spin "Installing pipenv (pip)..." pip install --user pipenv \
-      || bootstrap_error "Failed to install pipenv — run 'pip install --user pipenv' manually."
-  fi
-
   # Gentoo marks its Python externally managed (PEP 668), so `pip install
   # --user` refuses there. uv (Portagefile) installs each CLI into its own venv
-  # under ~/.local instead. rofimoji is here too: it has no ebuild in ::gentoo
-  # or ::guru (Fedora gets it from the DNFfile).
+  # under ~/.local instead: sqlfluff (neoformat's SQL formatter), pipenv (the pv
+  # alias) and rofimoji, which has no ebuild in ::gentoo or ::guru. macOS gets
+  # the first two from the Brewfile.
   if is-gentoo; then
     local tool
     for tool in sqlfluff pipenv rofimoji; do
@@ -102,7 +89,7 @@ setup-python() {
 
 setup-node-tools() {
   substep "Checking Node tools..."
-  # prettier/eslint (neoformat/nvim-lint) have no Fedora or Gentoo packages;
+  # prettier/eslint (neoformat/nvim-lint) have no Gentoo packages;
   # macOS gets them from the Brewfile
   if is-linux; then
     for tool in prettier eslint; do
@@ -117,7 +104,7 @@ setup-node-tools() {
 }
 
 setup-nodenv() {
-  # macOS gets nodenv from the Brewfile; Fedora has no dnf package, so use the
+  # macOS gets nodenv from the Brewfile; Gentoo has no ebuild, so use the
   # official installer (clones nodenv + node-build into ~/.nodenv).
   substep "Checking nodenv..."
   if command -v nodenv &> /dev/null || [[ -d "$HOME/.nodenv/bin" ]]; then
@@ -129,7 +116,7 @@ setup-nodenv() {
 }
 
 setup-flyctl() {
-  # macOS gets flyctl from the Brewfile; Fedora has no dnf package, so use
+  # macOS gets flyctl from the Brewfile; Gentoo has no ebuild, so use
   # Fly's official installer (binary + `fly` symlink in ~/.fly/bin, which
   # env.fish puts on PATH). Run non-interactively it leaves shell rc files alone.
   substep "Checking flyctl..."
@@ -143,7 +130,7 @@ setup-flyctl() {
 }
 
 # bd (beads) is this repo's issue tracker. macOS gets it from the Brewfile;
-# Fedora has no dnf or copr package, so use the upstream installer, which
+# Gentoo has no ebuild, so use the upstream installer, which
 # downloads a checksum-verified release binary into /usr/local/bin when that's
 # user-writable, else ~/.local/bin — no sudo either way, like setup-poetry.
 setup-beads() {
@@ -160,8 +147,7 @@ setup-beads() {
 
 setup-beads-applicable() { is-linux; }
 
-# rbenv has no Gentoo ebuild (macOS and Fedora get it from their package
-# files), so Gentoo uses rbenv's documented git checkout in ~/.rbenv, with
+# rbenv has no Gentoo ebuild (macOS gets it from the Brewfile), so Gentoo uses rbenv's documented git checkout in ~/.rbenv, with
 # ruby-build as its plugin for `rbenv install`. initializers/rbenv.fish puts
 # ~/.rbenv/bin on PATH.
 setup-rbenv() {
@@ -183,45 +169,6 @@ setup-rbenv() {
 }
 
 setup-rbenv-applicable() { is-gentoo; }
-
-# Rex (superlogical.com/rex) server and CLI. On macOS Rex is a self-contained
-# app with its own local server, so there's nothing to script there. On Fedora
-# it comes from Superlogical's own signed dnf repo; the repo file is tracked in
-# etc/rex/ so its channel is pinned here rather than by the upstream script.
-# Its systemd units ship disabled; enabling one is a per-machine choice.
-setup-rex() {
-  is-fedora || return 0
-  substep "Checking Rex..."
-
-  # Fedora's unrelated Perl tool (R)?ex is packaged as "Rex" (capital R) and
-  # also owns /usr/bin/rex, so dnf would fail with a bare file conflict.
-  if rpm -q Rex &> /dev/null; then
-    bootstrap_error "Fedora's unrelated 'Rex' package (the Perl tool (R)?ex) owns /usr/bin/rex" \
-      "Remove it, then rerun: sudo dnf remove Rex && juliet-bootstrap --enable=rex"
-    return
-  fi
-
-  install-system-file "$JULIET_DIR/etc/rex/rex.repo" /etc/yum.repos.d/rex.repo
-  local rc=$?
-  (( rc == 2 )) && return
-
-  if rpm -q rex &> /dev/null; then
-    if (( rc == 1 )); then
-      unchanged "already installed"
-    else
-      # The repo file changed (e.g. a new channel); pick up its build.
-      sudo dnf upgrade -y --refresh rex \
-        || bootstrap_error "Failed to upgrade rex" "Retry manually: sudo dnf upgrade --refresh rex"
-    fi
-    return
-  fi
-
-  substep "Installing Rex..."
-  sudo dnf install -y rex \
-    || bootstrap_error "Failed to install rex" "Retry manually: sudo dnf install -y rex"
-}
-
-setup-rex-applicable() { is-fedora; }
 
 # Bamboo in Rex.app, from the same Ghostty theme file Ghostty itself uses.
 # Rex.app imports a theme through its client.theme.import action, which it only

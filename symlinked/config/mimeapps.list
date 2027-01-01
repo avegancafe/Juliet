@@ -1,7 +1,7 @@
 # Juliet mimeapps.list — user-level default application associations.
 #
 # Overrides the distro defaults in /usr/share/applications/mimeapps.list.
-# Firefox is the browser Juliet installs (DNFfile); to use another, ship your
+# Firefox is the browser Juliet installs (Portagefile); to use another, ship your
 # own home/.config/mimeapps.list from a Juliet extension (EXTENSIONS.md).
 #
 # Scoped deliberately to web browsing: other file types are left to their own

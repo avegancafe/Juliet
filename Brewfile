@@ -54,8 +54,8 @@ brew "glib"
 brew "glow"
 brew "gnutls"
 # The Go toolchain is needed directly, not just as a lint-tool dependency: the
-# claude-statusline setup step `go install`s our fork (Fedora gets it from the
-# DNFfile's golang entry).
+# claude-statusline setup step `go install`s our fork (Gentoo gets it from the
+# Portagefile's dev-lang/go).
 brew "go"
 brew "gobject-introspection"
 brew "goimports"
