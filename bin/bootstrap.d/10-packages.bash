@@ -1,11 +1,10 @@
 # shellcheck shell=bash disable=SC2034  # globals are shared across modules
 # Sourced by bin/juliet-bootstrap (never run directly).
-# packages: Homebrew (macOS), DNF + COPRs (Fedora), Portage + overlays
-# (Gentoo), and Flatpak (Fedora and Gentoo).
+# packages: Homebrew (macOS), and Portage + overlays and Flatpak (Gentoo).
 
 category packages rlog "📦 Installing system packages..." \
-  "Install system packages from the Brewfile / DNFfile / Portagefile / Flatpakfile?" \
-  setup-brew setup-dnf setup-portage setup-polkit-wheel setup-flatpak setup-brew-taps
+  "Install system packages from the Brewfile / Portagefile / Flatpakfile?" \
+  setup-brew setup-portage setup-polkit-wheel setup-flatpak
 
 # Install Homebrew and wire it into PATH if it isn't already available.
 ensure-brew() {
@@ -16,19 +15,8 @@ ensure-brew() {
   rlog "Installing Homebrew..."
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install.sh)"
 
-  # Set up brew path based on OS
-  if [[ -f /home/linuxbrew/.linuxbrew/bin/brew ]]; then
-    # Linux
-    BREW_SHELLENV='eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"'
-    if ! grep -q "linuxbrew" "$HOME/.bashrc" 2>/dev/null; then
-      echo "$BREW_SHELLENV" >> "$HOME/.bashrc"
-    fi
-    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-  else
-    # macOS
-    echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> "$HOME/.zprofile"
-    eval "$(/opt/homebrew/bin/brew shellenv)"
-  fi
+  echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> "$HOME/.zprofile"
+  eval "$(/opt/homebrew/bin/brew shellenv)"
 }
 
 # trust-brewfile-entries covers the taps the Brewfile still asks for, but a tap
@@ -67,7 +55,7 @@ prune-undeclared-taps() {
     # installed full name matches the old tap's name anymore — but untap still
     # matches the installed package by bare name, loads the tap's stale copy to
     # check whether it's installed (which the trust gate refuses, even with
-    # --force; jq is in both the Brewfile and the DNFfile), and, even trusted,
+    # --force; jq is in the Brewfile too), and, even trusted,
     # would refuse non-interactively or uninstall the installed package with
     # --force because it believes the tap owns it. Nothing of the tap's is
     # actually installed, so delete the directory untap would have deleted
@@ -313,238 +301,18 @@ run-brew-bundle() {
   BREW_BUNDLE_LOG=""
 }
 
-# Every enabled COPR is consulted on every dnf transaction, so a copr that
-# stops building for this Fedora release becomes a 404 banner on *every* dnf
-# command: solopasha/hyprland dropped all of its stable chroots (rawhide only
-# now) once Hyprland itself landed in Fedora, and nothing here noticed because
-# the repo file stays enabled forever once `dnf copr enable` has run.
-#
-# So the DNFfile's `copr` lines are the source of truth in both directions:
-# every declared copr gets enabled (and checked for a build for this release),
-# and every enabled copr the DNFfile no longer declares gets removed — after
-# moving any package still installed from it onto whatever the remaining repos
-# offer, so pruning a stale copr can't strand its packages.
-sync-copr-repos() {
-  local dnffile="$1"
-  local declared repo release arch enabled owned pkg missing repofile ids id
-  local -a disable
-
-  declared=$(sed -nE 's/^copr[[:space:]]+([^[:space:]]+).*/\1/p' "$dnffile")
-  release=$(rpm -E %fedora)
-  arch=$(uname -m)
-
-  for repo in $declared; do
-    if ! dnf copr list 2> /dev/null | grep -q "^copr.fedorainfracloud.org/$repo\( \|$\)"; then
-      rlog "Enabling COPR: $repo"
-      sudo dnf copr enable -y "$repo" \
-        || bootstrap_error "Failed to enable COPR $repo." \
-          "Run: sudo dnf copr enable $repo"
-    fi
-
-    # Name the broken copr ourselves rather than leaving the user to decode
-    # dnf's "Status code: 404 for .../repomd.xml" on every later command.
-    if ! curl -sfLI -o /dev/null \
-      "https://download.copr.fedorainfracloud.org/results/$repo/fedora-$release-$arch/repodata/repomd.xml"; then
-      warn "COPR $repo has no fedora-$release-$arch build — dnf will 404 on it until the DNFfile points somewhere that does."
-    fi
-  done
-
-  # `dnf copr list` prints "copr.fedorainfracloud.org/<owner>/<project>", plus a
-  # trailing "[eternal_deps]" marker for a copr that dragged in a dependency
-  # repo of its own (those dep repos are removed along with their parent).
-  for enabled in $(dnf copr list 2> /dev/null | awk '{print $1}' \
-    | sed 's|^copr.fedorainfracloud.org/||'); do
-    printf '%s\n' "$declared" | grep -qxF "$enabled" && continue
-    # Hardware-gated coprs that setup-fingerprint owns.
-    if has-goodix-533c && printf '%s\n' "${FINGERPRINT_COPRS[@]}" | grep -qxF "$enabled"; then
-      continue
-    fi
-
-    # One copr can own several repo ids: its own
-    # copr:copr.fedorainfracloud.org:<owner>:<project>, plus a
-    # coprdep:...:<owner>:<other> section per dependency repo it pulled in
-    # (avengemedia/dms carries avengemedia/danklinux that way, and that is
-    # where cliphist and matugen actually come from). They all live in the one
-    # .repo file that `dnf copr remove` deletes, so read the ids out of it
-    # rather than guessing from the copr name.
-    repofile="/etc/yum.repos.d/_copr:copr.fedorainfracloud.org:${enabled%/*}:${enabled#*/}.repo"
-    ids=$(sed -nE 's/^\[(.+)\]$/\1/p' "$repofile" 2> /dev/null)
-    if [[ -z "$ids" ]]; then
-      ids="copr:copr.fedorainfracloud.org:${enabled%/*}:${enabled#*/}"
-    fi
-
-    owned=$(dnf repoquery --installed --qf '%{name} %{from_repo}\n' 2> /dev/null \
-      | grep -F -f <(printf '%s\n' "$ids" | sed 's/^/ /') | awk '{print $1}')
-
-    if [[ -n "$owned" ]]; then
-      disable=()
-      for id in $ids; do
-        disable+=(--disablerepo="$id")
-      done
-      missing=""
-      for pkg in $owned; do
-        dnf repoquery --assumeyes "${disable[@]}" --available \
-          --qf '%{name}\n' "$pkg" 2> /dev/null | grep -qx "$pkg" || missing="$missing $pkg"
-      done
-
-      if [[ -n "$missing" ]]; then
-        warn "COPR $enabled is not in the DNFfile but is the only source of:$missing — left enabled."
-        warn "Declare it in the DNFfile (or drop those packages) to settle it."
-        continue
-      fi
-    fi
-
-    substep "Removing COPR $enabled (not declared in the DNFfile)..."
-    sudo dnf copr remove -y "$enabled" \
-      || bootstrap_error "Failed to remove COPR $enabled." \
-        "Run: sudo dnf copr remove $enabled"
-  done
-
-  rehome-orphaned-copr-packages
-}
-
-# A package installed from a copr that no longer exists on the system keeps
-# working, but it stays pinned to a version no enabled repo knows about: dnf
-# won't upgrade it, and `dnf install <pkg>` sees it as already satisfied. So
-# sweep for them by from_repo (this is deliberately not folded into the prune
-# above: a run interrupted between removing a copr and re-homing its packages
-# would otherwise leave them stranded forever, since the repo it keyed off is
-# already gone) and distro-sync each onto whichever enabled repo provides it.
-rehome-orphaned-copr-packages() {
-  local enabled_ids orphans stranded rehome pkg
-
-  enabled_ids=$(dnf repolist --enabled 2> /dev/null | tail -n +2 | awk '{print $1}')
-  orphans=$(dnf repoquery --installed --qf '%{name} %{from_repo}\n' 2> /dev/null \
-    | grep -E '^[^ ]+ copr(dep)?:' \
-    | while read -r pkg id; do
-      printf '%s\n' "$enabled_ids" | grep -qxF "$id" || echo "$pkg"
-    done)
-  [[ -z "$orphans" ]] && return
-
-  # distro-sync errors out on a package nothing provides any more, which would
-  # take the packages that *can* be re-homed down with it.
-  rehome=""
-  stranded=""
-  for pkg in $orphans; do
-    if dnf repoquery --assumeyes --available --qf '%{name}\n' "$pkg" 2> /dev/null | grep -qx "$pkg"; then
-      rehome="$rehome $pkg"
-    else
-      stranded="$stranded $pkg"
-    fi
-  done
-
-  if [[ -n "$stranded" ]]; then
-    warn "Installed but no longer in any enabled repo:$stranded"
-    warn "Declare a copr that ships them in the DNFfile, or remove them."
-  fi
-
-  if [[ -n "$rehome" ]]; then
-    substep "Re-homing$rehome onto the enabled repos..."
-    sudo dnf distro-sync -y $rehome \
-      || bootstrap_error "Failed to re-home packages from a removed copr:$rehome" \
-        "Run: sudo dnf distro-sync$rehome"
-  fi
-}
-
-# A DNFfile entry may be satisfied by a differently-named package: Fedora 44
-# ships node only as versioned streams (nodejs -> nodejs22 via a virtual
-# provide), kubernetes-client -> kubernetes1.36-client, and dnf resolves
-# deno -> deno-bin through /usr/bin/deno binary provides. Checking only
-# `rpm -q <name>` misses all of these, so those entries got "retried"
-# (and reported failed on any transient dnf error) on every single run.
-dnf-satisfied() {
-  rpm -q "$1" &> /dev/null && return 0
-  rpm -q --whatprovides "$1" &> /dev/null && return 0
-  # Binary/file provides need dnf's resolver; --assumeno exits 0 only when
-  # the spec is already satisfied. --cacheonly keeps this fast and offline; with
-  # no cache yet it fails, which just means the spec gets handed to dnf.
-  dnf --cacheonly install --assumeno "$1" &> /dev/null
-}
-
-setup-dnf() {
-  substep "Setting up DNF packages..."
-
-  if ! command -v gum &> /dev/null; then
-    sudo dnf install -y gum
-  fi
-
-  DNFFILE="$JULIET_DNFFILE"
-  if [[ ! -f "$DNFFILE" ]]; then
-    warn "DNFfile not found at $DNFFILE"
-    return
-  fi
-
-  # Enable RPM Fusion (free + nonfree) first: some DNFfile packages (e.g.
-  # steam) only exist there and would otherwise be silently skipped by
-  # --skip-unavailable.
-  if ! rpm -q rpmfusion-free-release &> /dev/null || ! rpm -q rpmfusion-nonfree-release &> /dev/null; then
-    rlog "Enabling RPM Fusion repositories..."
-    sudo dnf install -y \
-      "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
-      "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
-  fi
-
-  # Enable the declared COPRs (and retire undeclared ones) first
-  sync-copr-repos "$DNFFILE"
-
-  # Collect packages
-  packages=()
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    # Skip empty lines, comments, and copr lines
-    [[ -z "$line" || "$line" =~ ^[[:space:]]*# || "$line" =~ ^copr[[:space:]]+ ]] && continue
-    packages+=("$line")
-  done < "$DNFFILE"
-
-  # Only hand dnf what's missing, so a machine that's already converged doesn't
-  # prompt for sudo just to hear "Nothing to do".
-  missing=()
-  for pkg in ${packages[@]+"${packages[@]}"}; do
-    dnf-satisfied "$pkg" || missing+=("$pkg")
-  done
-  if [[ ${#missing[@]} -eq 0 ]]; then
-    unchanged "all ${#packages[@]} installed"
-    return
-  fi
-
-  # Install packages
-  if [[ ${#missing[@]} -gt 0 ]]; then
-    rlog "Installing ${#missing[@]} DNF packages..."
-    # --skip-unavailable/--skip-broken keep one bad package (e.g. steam
-    # without RPM Fusion) from aborting the whole transaction.
-    sudo dnf install -y --skip-unavailable --skip-broken "${missing[@]}"
-
-    # Retry anything still missing individually so each failure surfaces its
-    # own error instead of being silently skipped.
-    failed=()
-    for pkg in "${missing[@]}"; do
-      dnf-satisfied "$pkg" && continue
-      substep "Retrying $pkg individually..."
-      sudo dnf install -y "$pkg" || failed+=("$pkg")
-    done
-    if [[ ${#failed[@]} -gt 0 ]]; then
-      bootstrap_error "Failed to install DNF packages: ${failed[*]}" \
-        "Install them manually, then re-run: juliet-bootstrap --enable=packages"
-    fi
-  fi
-}
-
-# System-wide Flatpak changes go through polkit. On Fedora a wheel user in an
-# active local session may make them without a password (flatpak's own polkit
-# rule), so plain `flatpak` works there. On Gentoo bootstrap is often run over
-# SSH, where that rule doesn't apply and polkit's text prompt would sit hidden
-# under the spinner, so run them through sudo instead, as with emerge.
+# System-wide Flatpak changes go through polkit, which only lets an active local
+# session make them without a password. Bootstrap is often run over SSH, where
+# polkit's text prompt would sit hidden under the spinner, so run them through
+# sudo instead, as with emerge.
 flatpak-system() {
-  if is-gentoo; then
-    sudo -n flatpak "$@"
-  else
-    flatpak "$@"
-  fi
+  sudo -n flatpak "$@"
 }
 
 setup-flatpak() {
   substep "Setting up Flatpak packages..."
   # One sudo prompt up front; flatpak-system then runs with sudo -n.
-  if is-gentoo && ! sudo -v; then
+  if ! sudo -v; then
     bootstrap_error "sudo not authenticated — Flatpak setup skipped" \
       "Re-run: juliet-bootstrap --enable=flatpak"
     return
@@ -598,19 +366,7 @@ setup-flatpak() {
 
 setup-brew-applicable() { is-macos; }
 
-setup-dnf-applicable() { is-fedora; }
-
 setup-flatpak-applicable() { is-linux; }
-
-# Homebrew isn't the package manager on Fedora, but it is still installed
-# there (setup-cargo leans on brew's rust), so its taps need the same
-# reconciliation or every brew command keeps warning.
-setup-brew-taps-applicable() { is-fedora && command -v brew &> /dev/null; }
-
-setup-brew-taps() {
-  trust-brewfile-entries
-  prune-undeclared-taps
-}
 
 # =============================================================================
 # Gentoo: Portage + overlays (Portagefile)
@@ -689,7 +445,7 @@ portage-installed() {
   compgen -G "/var/db/pkg/${atom}-[0-9]*" > /dev/null
 }
 
-# Overlays named by `repo` lines are the full list, as with COPRs and taps:
+# Overlays named by `repo` lines are the full list, as with taps:
 # declared ones get enabled (and synced the first time), and an overlay that
 # eselect-repository manages but no Portagefile line declares is disabled again,
 # unless an installed package still came from it. Overlays added some other way
@@ -752,16 +508,17 @@ portage-keywords-file() {
   ' "$1"
 }
 
-# Install /etc/portage/<kind>/juliet. A fresh stage3 can have package.use as a
-# plain file rather than a directory, which `install -D` can't write into.
+# Install /etc/portage/<kind>/<name> (default: juliet). A fresh stage3 can have
+# package.use as a plain file rather than a directory, which `install -D` can't
+# write into.
 install-portage-file() {
-  local src="$1" kind="$2"
+  local src="$1" kind="$2" name="${3:-juliet}"
   if [[ -e "/etc/portage/$kind" && ! -d "/etc/portage/$kind" ]]; then
-    bootstrap_error "/etc/portage/$kind is a file, not a directory — can't add juliet to it" \
+    bootstrap_error "/etc/portage/$kind is a file, not a directory — can't add $name to it" \
       "Turn it into a directory: sudo mv /etc/portage/$kind /tmp/$kind && sudo mkdir /etc/portage/$kind && sudo mv /tmp/$kind /etc/portage/$kind/default"
     return 2
   fi
-  install-system-file "$src" "/etc/portage/$kind/juliet"
+  install-system-file "$src" "/etc/portage/$kind/$name"
 }
 
 setup-portage() {
@@ -831,7 +588,7 @@ setup-portage-applicable() { is-gentoo; }
 # Without it every polkit admin prompt asks for root's password, which a locked
 # root can't give: the niri polkit agent's prompts (and any GUI action that
 # needs an admin) can never succeed. polkitd watches rules.d and reloads on its
-# own. Fedora ships the same rule.
+# own.
 setup-polkit-wheel() {
   is-gentoo || return 0
   substep "Making wheel the polkit admin group..."

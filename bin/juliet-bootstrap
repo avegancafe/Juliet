@@ -128,7 +128,6 @@ EXTENSION_ACTIVE="false"
 # Package files bootstrap installs from. setup-extension swaps in combined
 # copies (Juliet's minus the extensions' `exclude`, plus each extension's own).
 JULIET_BREWFILE="$JULIET_DIR/Brewfile"
-JULIET_DNFFILE="$JULIET_DIR/DNFfile"
 JULIET_PORTAGEFILE="$JULIET_DIR/Portagefile"
 JULIET_FLATPAKFILE="$JULIET_DIR/Flatpakfile"
 
@@ -172,7 +171,7 @@ Examples:
   juliet-bootstrap -y --skip=packages        # All except packages
   juliet-bootstrap --enable=shell,security   # Only shell and security
   juliet-bootstrap --enable=keyd             # Only the keyd step
-  juliet-bootstrap --skip=fingerprint        # Everything but one step
+  juliet-bootstrap --skip=nvidia-kms         # Everything but one step
   juliet-bootstrap --enable=security --ssh-email=test@example.com
 
 Environment Variables:

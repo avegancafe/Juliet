@@ -4,7 +4,7 @@
 
 category fonts rlog "🔤 Installing fonts..." \
   "Install fonts (Iosevka Nerd Font Mono + the vendored ones in etc/fonts)?" \
-  setup-fonts
+  setup-fonts setup-ghostty-font-size
 
 # Pinned Nerd Fonts release used for fonts too large to vendor (Iosevka).
 NERD_FONTS_VERSION="v3.4.0"
@@ -64,3 +64,24 @@ setup-fonts() {
   (( changed )) || unchanged "already installed"
   return 0
 }
+
+# The shared ghostty config's 18pt suits macOS, where a point is one pixel. On
+# Linux it's 1.33 pixels at 96 DPI, so the same size looks a third larger. Ghostty
+# has no per-OS config, so seed the machine-local file it includes, once: after
+# that the size is this machine's to change.
+setup-ghostty-font-size() {
+  local conf="$HOME/.config/local/ghostty/config"
+  substep "Checking Ghostty's font size..."
+  if [[ -f "$conf" ]]; then
+    unchanged "local config already present"
+    return
+  fi
+  mkdir -p "$(dirname "$conf")"
+  cat > "$conf" << 'GHOSTTY'
+# Machine-local Ghostty overrides, included last by ~/.config/ghostty/config.
+# 13pt on Linux is about the size of the shared 18pt on macOS.
+font-size = 13
+GHOSTTY
+}
+
+setup-ghostty-font-size-applicable() { is-linux; }

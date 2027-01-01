@@ -3,7 +3,7 @@
 # A bare compositor starts no agent, so without one polkit prompts never appear.
 #
 # lxqt-policykit installs its agent under libexec, which distros place
-# differently, so look in each known spot rather than hard-coding Fedora's.
+# differently, so look in each known spot rather than hard-coding one.
 for agent in \
   /usr/libexec/lxqt-policykit-agent \
   /usr/lib/lxqt-policykit/lxqt-policykit-agent \

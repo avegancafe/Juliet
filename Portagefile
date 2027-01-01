@@ -1,4 +1,4 @@
-# Juliet Portagefile - Gentoo packages (the Gentoo twin of the DNFfile)
+# Juliet Portagefile - Gentoo packages
 # Format:
 #   repo <name>             - overlay, enabled with `eselect repository enable`
 #   <category/name>         - installs the package (added to @world)
@@ -13,11 +13,9 @@
 # is a source build.
 #
 # Atoms were checked against ::gentoo, ::guru and ::hyproverlay in 2026-12.
-# DNFfile entries with no Gentoo equivalent here, and where they come from instead:
+# Not here, and where they come from instead:
 #   gum       - upstream release binary (ensure-gum, run by ensure-bootstrap-deps)
 #   rofimoji  - `uv tool install` (setup-python); not in ::gentoo or ::guru
-#   sddm-wayland-generic - weston[kiosk] below + etc/sddm/gentoo-wayland.conf
-#   easyeffects, powertop - dropped: they tune the XPS 15's speakers and battery
 
 # Overlays
 # GURU: the user-run repository; niri, noctalia, keyd, fuzzel, cliphist and
@@ -63,19 +61,19 @@ dev-lang/deno-bin
 dev-util/ruff
 dev-lang/go
 dev-go/golangci-lint
-# go-tools: the goimports command (golang-x-tools-goimports on Fedora)
+# go-tools: goimports
 dev-go/go-tools
 
 # Window Manager / Desktop
 gui-wm/niri
-# xwayland-satellite: niri runs X11 apps through it (Fedora's niri pulls it in)
+# xwayland-satellite: niri runs X11 apps through it
 gui-apps/xwayland-satellite
 gui-apps/hyprlock
 gui-apps/hypridle
 gui-apps/noctalia
 gui-apps/sddm
-# weston[kiosk]: the compositor sddm's Wayland greeter runs under, as
-# sddm-wayland-generic does on Fedora (etc/sddm/gentoo-wayland.conf)
+# weston[kiosk]: the compositor sddm's Wayland greeter runs under
+# (etc/sddm/gentoo-wayland.conf)
 dev-libs/weston
 # adwaita-icon-theme carries the Adwaita cursors the greeter needs
 x11-themes/adwaita-icon-theme
@@ -84,11 +82,12 @@ gui-apps/fuzzel
 # wtype: rofimoji types the picked character with it
 gui-apps/wtype
 lxqt-base/lxqt-policykit
-# gnome-keyring[pam] (package.use) is Fedora's gnome-keyring-pam
+# gnome-keyring[pam] (package.use) unlocks the login keyring with the sddm password
 gnome-base/gnome-keyring
+# gcr: its gcr-ssh-agent keeps SSH key passphrases in that keyring
+app-crypt/gcr
 sys-apps/bolt
-# power-profiles-daemon: backs noctalia's power_profile bar widget (Fedora gets
-# the same D-Bus API from tuned-ppd, preinstalled). Enabled by
+# power-profiles-daemon: backs noctalia's power_profile bar widget. Enabled by
 # setup-desktop-services.
 sys-power/power-profiles-daemon
 gui-apps/wl-clipboard
@@ -120,7 +119,7 @@ app-arch/unzip
 sys-apps/bat
 sys-process/btop
 sys-apps/lm-sensors
-# zram swap, configured by setup-zram (Fedora preinstalls zram-generator)
+# zram swap, configured by setup-zram
 sys-apps/zram-generator
 app-misc/evtest
 app-misc/tmux

@@ -1,5 +1,5 @@
 [Desktop Entry]
-# Managed by Juliet. Per-user override of the xorg-x11-drv-nvidia autostart
+# Managed by Juliet. Per-user override of the nvidia driver's autostart
 # entry at /etc/xdg/autostart/nvidia-settings-user.desktop.
 #
 # `nvidia-settings -l` re-applies GPU settings saved in ~/.nvidia-settings-rc.
@@ -13,7 +13,7 @@
 # but systemd-xdg-autostart-generator silently drops that GNOME-specific key —
 # the generated unit has no ExecStartPre and no delay. So under systemd the race
 # is unavoidable; hide the entry instead. Nothing else depends on it: the driver
-# loads via akmods/MOK (see setup-nvidia-secureboot), not via this.
+# loads on its own, not via this.
 Type=Application
 Name=nvidia-settings
 Exec=nvidia-settings -l

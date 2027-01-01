@@ -100,12 +100,6 @@ ensure-bootstrap-deps() {
       rlog "Installing $tool via brew..."
       brew install "$tool"
     done
-  elif is-fedora; then
-    for tool in stow gum; do
-      command -v "$tool" &> /dev/null && continue
-      rlog "Installing $tool via dnf..."
-      sudo dnf install -y "$tool"
-    done
   elif is-gentoo; then
     # A stage3 has no sudo, and every system step needs it.
     if ! command -v sudo &> /dev/null; then

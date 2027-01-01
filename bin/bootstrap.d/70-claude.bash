@@ -1,9 +1,9 @@
 # shellcheck shell=bash disable=SC2034  # globals are shared across modules
 # Sourced by bin/juliet-bootstrap (never run directly).
-# claude: Claude Code CLI + plugins, statusline, Claude Desktop.
+# claude: Claude Code CLI + plugins, statusline.
 
 category claude rlog "🤖 Setting up Claude..." "Set up Claude?" \
-  setup-claude-code setup-claude-settings setup-claude-statusline setup-claude-desktop
+  setup-claude-code setup-claude-settings setup-claude-statusline
 
 # ~/.claude/settings.json is GENERATED, not stowed: any outside baseline an
 # extension names (claude/settings-sources), then Juliet's base
@@ -200,7 +200,7 @@ CLAUDE_STATUSLINE_REF="main"
 setup-claude-statusline() {
   if ! command -v go &> /dev/null; then
     bootstrap_error "go not found — cannot install claude-statusline." \
-      "Fedora: the 'golang' DNFfile entry. macOS: 'brew \"go\"' in the Brewfile." \
+      "Gentoo: 'dev-lang/go' in the Portagefile. macOS: 'brew \"go\"' in the Brewfile." \
       "Then re-run: juliet-bootstrap --enable=claude"
     return
   fi
@@ -256,7 +256,7 @@ setup-claude-code() {
   # HTTPS credential helper. We write it to the machine-local gitconfig (included
   # by the tracked ~/.gitconfig) rather than running `gh auth setup-git`, which
   # would bake a machine-specific absolute gh path into the tracked dotfile. The
-  # `!gh ...` form resolves gh from PATH, so it stays portable across macOS/Fedora.
+  # `!gh ...` form resolves gh from PATH, so it stays portable across macOS/Gentoo.
   if command -v gh &> /dev/null; then
     local local_gitconfig="$HOME/.config/local/gitconfig" helper="!gh auth git-credential"
     if [[ "$(git config --file "$local_gitconfig" --get credential."https://github.com".helper)" == "$helper" \
@@ -339,31 +339,3 @@ setup-claude-code() {
   done
   unchanged "all installed"
 }
-
-# Anthropic doesn't ship an official Fedora/RPM build of Claude Desktop — only
-# a Debian/Ubuntu .deb. aaddrick/claude-desktop-debian repackages that .deb
-# into an .rpm (plus a launcher for Linux-specific quirks) and publishes it via
-# its own DNF repo, so this stays a real `dnf install`/`dnf upgrade` with an
-# update path instead of a one-off hand-extracted .deb.
-setup-claude-desktop() {
-  if ! is-fedora; then
-    return
-  fi
-
-  local repo_file="/etc/yum.repos.d/claude-desktop-unofficial.repo"
-  if [[ ! -f "$repo_file" ]]; then
-    substep "Adding the claude-desktop-unofficial DNF repo..."
-    sudo curl -fsSL https://pkg.claude-desktop-debian.dev/rpm/claude-desktop-unofficial.repo -o "$repo_file" \
-      || bootstrap_error "Failed to add the claude-desktop-unofficial repo" \
-        "Add it manually: sudo curl -fsSL https://pkg.claude-desktop-debian.dev/rpm/claude-desktop-unofficial.repo -o $repo_file"
-  fi
-
-  if ! rpm -q claude-desktop-unofficial &> /dev/null; then
-    substep "Installing Claude Desktop (claude-desktop-unofficial)..."
-    sudo dnf install -y claude-desktop-unofficial \
-      || bootstrap_error "Failed to install claude-desktop-unofficial" \
-        "Install it manually: sudo dnf install -y claude-desktop-unofficial"
-  fi
-}
-
-setup-claude-desktop-applicable() { is-fedora; }
