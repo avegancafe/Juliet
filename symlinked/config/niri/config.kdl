@@ -738,6 +738,14 @@ layer-rule {
     place-within-backdrop true
 }
 
+// Name an installed cursor theme: with none set, niri asks for "default", which
+// Gentoo doesn't ship, and falls back to its oversized built-in pointer.
+// Adwaita comes from adwaita-icon-theme (Portagefile).
+cursor {
+    xcursor-theme "Adwaita"
+    xcursor-size 24
+}
+
 // This machine's own overrides (e.g. a cursor size for one monitor), in the
 // untracked ~/.config/local/niri.kdl, like ghostty's ../local/ghostty/config.
 // Keep this the last line: niri merges an included section over what came
