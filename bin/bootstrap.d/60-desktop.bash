@@ -1,11 +1,12 @@
 # shellcheck shell=bash disable=SC2034  # globals are shared across modules
 # Sourced by bin/juliet-bootstrap (never run directly).
 # desktop (Gentoo): greeter, system services, hyprlock's PAM file, the nvidia
-# driver on machines with the GPU, and input remap.
+# driver on machines with the GPU, input remap, and the Goodix fingerprint driver
+# on machines with the reader.
 
 category desktop log "🖥️ Configuring desktop..." "Configure desktop?" \
   setup-sddm setup-desktop-services setup-hyprlock-pam \
-  setup-nvidia setup-nvidia-kms setup-keyd
+  setup-nvidia setup-nvidia-kms setup-keyd setup-fingerprint
 
 setup-sddm() {
   if ! is-linux; then
@@ -148,6 +149,19 @@ has-nvidia-gpu() {
   return 1
 }
 
+# The Goodix 27c6:533c fingerprint reader (as in the XPS 15 9500). Read from
+# sysfs rather than lsusb so this doesn't depend on usbutils.
+has-goodix-533c() {
+  local dev
+  for dev in /sys/bus/usb/devices/*/; do
+    if [[ "$(cat "$dev/idVendor" 2>/dev/null)" == "27c6" \
+      && "$(cat "$dev/idProduct" 2>/dev/null)" == "533c" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # A laptop: the kernel lists a battery (BAT0, BAT1, ...) under power_supply.
 has-battery() {
   local supply
@@ -176,6 +190,8 @@ setup-desktop-services-applicable() { is-gentoo; }
 setup-hyprlock-pam-applicable() { is-gentoo && command -v hyprlock &> /dev/null; }
 
 setup-keyd-applicable() { is-linux && command -v keyd &> /dev/null; }
+
+setup-fingerprint-applicable() { is-gentoo && has-goodix-533c; }
 
 # The nvidia driver from ::gentoo, built against the running dist-kernel. With
 # USE=dist-kernel the package depends on the kernel's exact subslot, so every
@@ -391,4 +407,56 @@ setup-hyprlock-pam() {
     return
   fi
   install-system-file "$JULIET_DIR/etc/pam/hyprlock-gentoo" /etc/pam.d/hyprlock
+}
+
+# The Goodix 27c6:533c reader is match-on-chip, and libfprint's open drivers
+# don't cover it: without Goodix's proprietary TOD (Touch OEM Driver) blob,
+# fprintd reports "No devices available". ::gentoo has libfprint[tod] and
+# fprintd but not the blob, so its ebuild lives in a small overlay tracked in
+# etc/portage/overlay and copied to /var/db/repos/juliet (root-owned, outside
+# $HOME, where Portage's own user can read it). The Portage settings are files
+# of their own (juliet-fingerprint) rather than lines in the Portagefile, so
+# machines without the reader never get them.
+#
+# Lock screen only: hyprlock asks fprintd itself, alongside the password box.
+# Don't add pam_fprintd to /etc/pam.d. hyprlock, sddm and sudo all share
+# system-auth, and a typed password would then wait on the reader.
+setup-fingerprint() {
+  is-gentoo || return 0
+  substep "Setting up the Goodix fingerprint reader..."
+  local overlay="$JULIET_DIR/etc/portage/overlay" conf="$JULIET_DIR/etc/portage/fingerprint"
+  local file kind
+  local -a files
+  # Listed up front: sudo inside a `while read` loop can swallow its stdin.
+  mapfile -t files < <(find "$overlay" -type f)
+  for file in "${files[@]}"; do
+    install-system-file "$file" "/var/db/repos/juliet/${file#"$overlay"/}"
+    (( $? == 2 )) && return
+  done
+
+  for kind in package.accept_keywords package.use package.license; do
+    install-portage-file "$conf/$kind" "$kind" juliet-fingerprint
+    (( $? == 2 )) && return
+  done
+  install-portage-file "$conf/repos.conf" repos.conf juliet-fingerprint.conf
+  (( $? == 2 )) && return
+
+  # Not sys-auth/libfprint: portage-installed's glob would match the blob's
+  # package too (libfprint-2-tod1-goodix), which depends on it anyway.
+  if portage-installed sys-auth/fprintd && portage-installed sys-auth/libfprint-2-tod1-goodix; then
+    unchanged "driver installed"
+    return
+  fi
+
+  _step_close
+  rlog "Emerging fprintd and the Goodix driver..."
+  if ! juliet-emerge --noreplace --verbose sys-auth/fprintd sys-auth/libfprint-2-tod1-goodix; then
+    bootstrap_error "Failed to emerge the fingerprint driver" \
+      "Retry: juliet-bootstrap --enable=fingerprint"
+    return
+  fi
+  # fprintd looks for drivers only when it starts, and D-Bus starts it on
+  # demand, so stopping a running one is enough.
+  sudo systemctl stop fprintd.service &> /dev/null || true
+  notice "Enroll a finger with: fprintd-enroll"
 }

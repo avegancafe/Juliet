@@ -1,0 +1,4 @@
+# Installed by juliet-bootstrap (setup-fingerprint), only on machines with the
+# Goodix 27c6:533c fingerprint reader.
+# tod: load Touch OEM Drivers, the plugin interface the Goodix blob uses.
+sys-auth/libfprint tod

@@ -508,16 +508,17 @@ portage-keywords-file() {
   ' "$1"
 }
 
-# Install /etc/portage/<kind>/juliet. A fresh stage3 can have package.use as a
-# plain file rather than a directory, which `install -D` can't write into.
+# Install /etc/portage/<kind>/<name> (default: juliet). A fresh stage3 can have
+# package.use as a plain file rather than a directory, which `install -D` can't
+# write into.
 install-portage-file() {
-  local src="$1" kind="$2"
+  local src="$1" kind="$2" name="${3:-juliet}"
   if [[ -e "/etc/portage/$kind" && ! -d "/etc/portage/$kind" ]]; then
-    bootstrap_error "/etc/portage/$kind is a file, not a directory — can't add juliet to it" \
+    bootstrap_error "/etc/portage/$kind is a file, not a directory — can't add $name to it" \
       "Turn it into a directory: sudo mv /etc/portage/$kind /tmp/$kind && sudo mkdir /etc/portage/$kind && sudo mv /tmp/$kind /etc/portage/$kind/default"
     return 2
   fi
-  install-system-file "$src" "/etc/portage/$kind/juliet"
+  install-system-file "$src" "/etc/portage/$kind/$name"
 }
 
 setup-portage() {

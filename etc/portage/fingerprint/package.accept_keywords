@@ -1,0 +1,5 @@
+# Installed by juliet-bootstrap (setup-fingerprint), only on machines with the
+# Goodix 27c6:533c fingerprint reader.
+# Stable libfprint has no tod flag: it installs fine and never finds the reader.
+sys-auth/libfprint ~amd64
+sys-auth/libfprint-2-tod1-goodix ~amd64
