@@ -293,7 +293,7 @@ layout {
 // wherever the distro put it (libexec today, but that path isn't promised).
 spawn-sh-at-startup "exec $HOME/.config/Juliet/bin/juliet-polkit-agent"
 spawn-at-startup "noctalia"
-// Locks with hyprlock before sleep (hypr/hypridle.conf)
+// Locks with hyprlock before sleep and when idle (hypr/hypridle.conf)
 spawn-at-startup "hypridle"
 spawn-at-startup "ghostty"
 
@@ -749,3 +749,9 @@ cursor {
 // before it, so the local file wins (output/window-rule blocks are added, not
 // merged). Optional, so niri loads fine without it.
 include optional=true "~/.config/local/niri.kdl"
+
+// Lock on lid close even when logind doesn't suspend (docked, or with an external
+// monitor). When it does, hypridle locks too; pidof keeps it to one hyprlock.
+switch-events {
+    lid-close { spawn "sh" "-c" "pidof hyprlock || hyprlock"; }
+}

@@ -6,15 +6,46 @@ mode = "dark"
 source = "custom"
 custom_palette = "Bamboo"  # palettes/Bamboo.json
 
-# Noctalia locks with its own lock screen on logind PrepareForSleep (lid close,
-# systemctl suspend) unless this is off. hypridle runs hyprlock before sleep
-# instead (symlinked/config/hypr/hypridle.conf), so the lock screen is the same
-# minimal black one whether you lock by hand or by closing the lid.
+# hyprlock is the only lock screen: hypridle runs it before sleep, after 30 idle
+# minutes and on logind's Lock signal (symlinked/config/hypr/hypridle.conf), and
+# niri runs it on lid close. Noctalia's own is off entirely, or it would answer
+# sleep and the Lock signal too.
 [lockscreen]
+enabled = false
 lock_before_suspend = false
 
 [shell]
 font_family = "Iosevka Nerd Font Mono"
+
+# The session panel's default entries, with the two that lock pointed at
+# hyprlock. Declaring any entry replaces the whole default list.
+[[shell.session.actions]]
+action = "custom"
+label = "Lock"
+glyph = "lock"
+command = "pidof hyprlock || hyprlock"
+shortcut = "1"
+
+[[shell.session.actions]]
+action = "logout"
+shortcut = "2"
+
+# hypridle locks before the machine sleeps.
+[[shell.session.actions]]
+action = "custom"
+label = "Lock & Suspend"
+glyph = "moon"
+command = "systemctl suspend"
+shortcut = "3"
+
+[[shell.session.actions]]
+action = "reboot"
+shortcut = "4"
+
+[[shell.session.actions]]
+action = "shutdown"
+shortcut = "5"
+variant = "destructive"
 
 [shell.animation]
 enabled = false
