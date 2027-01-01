@@ -86,6 +86,8 @@ gui-apps/wtype
 lxqt-base/lxqt-policykit
 # gnome-keyring[pam] (package.use) unlocks the login keyring with the sddm password
 gnome-base/gnome-keyring
+# gcr: its gcr-ssh-agent keeps SSH key passphrases in that keyring
+app-crypt/gcr
 sys-apps/bolt
 # power-profiles-daemon: backs noctalia's power_profile bar widget. Enabled by
 # setup-desktop-services.

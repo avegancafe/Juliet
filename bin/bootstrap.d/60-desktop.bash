@@ -336,7 +336,9 @@ regenerate-grub-cfg() {
 GENTOO_SYSTEM_SERVICES=(NetworkManager.service bluetooth.service power-profiles-daemon.service)
 # wireplumber.service needs --force: it claims an alias another session manager
 # may already hold (pipewire's elog prescribes exactly this).
-GENTOO_USER_UNITS=(pipewire.socket pipewire-pulse.socket wireplumber.service)
+# gcr-ssh-agent: the SSH agent that remembers key passphrases in the login keyring
+# (fish/initializers/ssh-linux.fish points shells at it).
+GENTOO_USER_UNITS=(pipewire.socket pipewire-pulse.socket wireplumber.service gcr-ssh-agent.socket)
 # Network stacks that duplicate NetworkManager. A Gentoo systemd stage enables
 # systemd-networkd and its wait-online service even though it manages no link
 # here; disabled by setup-desktop-services once NetworkManager is up.
@@ -381,7 +383,7 @@ setup-desktop-services() {
   fi
 
   if ! systemctl --user show-environment &> /dev/null; then
-    bootstrap_error "No systemd user session, so PipeWire's user units weren't enabled" \
+    bootstrap_error "No systemd user session, so the user units (PipeWire, SSH agent) weren't enabled" \
       "Log in on a TTY or the desktop, then: juliet-bootstrap --enable=desktop-services"
     return
   fi
