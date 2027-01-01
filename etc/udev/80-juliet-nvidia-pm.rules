@@ -1,0 +1,9 @@
+# Managed by Juliet: installed to /etc/udev/rules.d/ by
+# bin/bootstrap.d/60-desktop.bash :: setup-nvidia-powermgmt. Edit here, not in /etc.
+# Let the kernel suspend an idle NVIDIA GPU (VGA or 3D controller class). Without
+# this, power/control stays "on" and NVreg_DynamicPowerManagement does nothing.
+# NVIDIA's README documents these rules; Gentoo's nvidia-drivers doesn't ship them.
+ACTION=="bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030000", TEST=="power/control", ATTR{power/control}="auto"
+ACTION=="bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030200", TEST=="power/control", ATTR{power/control}="auto"
+ACTION=="unbind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030000", TEST=="power/control", ATTR{power/control}="on"
+ACTION=="unbind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x030200", TEST=="power/control", ATTR{power/control}="on"
