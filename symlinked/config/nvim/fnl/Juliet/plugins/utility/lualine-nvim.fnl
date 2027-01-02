@@ -67,17 +67,14 @@
                                                                         ""))
                                                                 "|"
                                                                 ""))
-                                                          (if (= (vim.fn.exists "g:neovide")
-                                                                 0)
-                                                              (fn []
-                                                                (.. "It's been "
-                                                                    time.days
-                                                                    " days "
-                                                                    time.hours
-                                                                    ":"
-                                                                    (string.format "%02d"
-                                                                                   time.minutes)))
-                                                              (fn [] ""))]
+                                                          (fn []
+                                                            (.. "It's been "
+                                                                time.days
+                                                                " days "
+                                                                time.hours
+                                                                ":"
+                                                                (string.format "%02d"
+                                                                               time.minutes)))]
                                               :lualine_z [:diagnostics
                                                           :filetype]}
                                    :inactive_sections {:lualine_a []

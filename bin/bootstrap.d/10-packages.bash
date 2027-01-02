@@ -545,17 +545,6 @@ setup-portage() {
   install-portage-file "$JULIET_DIR/etc/portage/package.use/juliet" package.use
   local rc_use=$?
   (( rc_kw == 2 || rc_use == 2 )) && return
-  # Per-package build environments (e.g. neovide under clang): the env file
-  # first, then the package.env line that names it.
-  local conf
-  for conf in "$JULIET_DIR"/etc/portage/env/*.conf; do
-    [[ -f "$conf" ]] || continue
-    install-system-file "$conf" "/etc/portage/env/$(basename "$conf")"
-    (( $? == 2 )) && return
-  done
-  install-portage-file "$JULIET_DIR/etc/portage/package.env/juliet" package.env
-  (( $? == 2 )) && return
-
   sync-portage-repos "$portagefile" || return
 
   local packages=() missing=() line atom

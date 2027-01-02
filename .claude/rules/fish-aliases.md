@@ -37,7 +37,6 @@ Aliases are auto-loaded from `symlinked/config/fish/functions/aliases/` in alpha
 | `dc` | `docker compose` | |
 | `kc` | `kubectl` | |
 | `pv` | `pipenv` | Auto-installs if missing, `pv i` = `pv install` |
-| `nv` | `neovide` | Launches detached, auto-installs if missing |
 
 ## Workflow Functions
 

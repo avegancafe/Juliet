@@ -20,17 +20,7 @@
 (set vim.g.WebDevIconsUnicodeDecorateFolderNodesDefaultSymbol "")
 (set vim.g.go_fmt_command :goimports)
 (set vim.opt.timeoutlen 500)
-(if (= (vim.fn.exists "g:neovide") 1)
-    (do
-      (set vim.opt.guifont "Iosevka Nerd Font Mono:h14")
-      (set vim.g.neovide_padding_top 8)
-      (set vim.g.neovide_padding_bottom 4)
-      (set vim.g.neovide_opacity 0.97)
-      (set vim.g.neovide_floating_shadow false)
-      (set vim.g.neovide_input_macos_option_key_is_meta :only_left)
-      (vim.cmd "let g:neovide_cursor_trail_size = 0.2")
-      (vim.cmd "let g:neovide_cursor_animate_command_line = v:false"))
-    (set vim.opt.guifont "Iosevka Nerd Font Mono:h19"))
+(set vim.opt.guifont "Iosevka Nerd Font Mono:h19")
 
 (vim.cmd "filetype plugin on")
 (vim.cmd "filetype plugin indent on")

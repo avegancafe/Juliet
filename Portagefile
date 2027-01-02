@@ -16,7 +16,6 @@
 # Not here, and where they come from instead:
 #   gum       - upstream release binary (ensure-gum, run by ensure-bootstrap-deps)
 #   rofimoji  - `uv tool install` (setup-python); not in ::gentoo or ::guru
-#   rbenv     - upstream git checkout in ~/.rbenv (setup-rbenv)
 
 # Overlays
 # GURU: the user-run repository; niri, noctalia, keyd, fuzzel, cliphist and
@@ -41,7 +40,6 @@ app-shells/starship
 # Editors
 app-editors/neovim
 dev-util/tree-sitter-cli
-app-editors/neovide
 
 # Development
 dev-vcs/git

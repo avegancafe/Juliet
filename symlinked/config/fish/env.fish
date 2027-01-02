@@ -63,8 +63,6 @@ set -gx FOUNDRY_FMT_LINE_LENGTH 100
 set -gx FOUNDRY_FMT_TAB_WIDTH 2
 set -gx FOUNDRY_FMT_BRACKET_SPACING true
 set -gx FOUNDRY_FMT_QUOTE_STYLE single
-set -gx NEOVIDE_TITLE_HIDDEN 1
-set -gx NEOVIDE_FRAME buttonless
 
 # Juliet-local opencode overrides, layered by opencode BETWEEN the global
 # ~/.config/opencode/opencode.json (yours, or laid down by a work tool or
