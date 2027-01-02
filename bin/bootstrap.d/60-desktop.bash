@@ -6,7 +6,7 @@
 
 category desktop log "🖥️ Configuring desktop..." "Configure desktop?" \
   setup-sddm setup-desktop-services setup-hyprlock-pam \
-  setup-nvidia setup-nvidia-kms setup-keyd setup-fingerprint
+  setup-nvidia setup-nvidia-kms setup-nvidia-powermgmt setup-keyd setup-fingerprint
 
 setup-sddm() {
   if ! is-linux; then
@@ -185,6 +185,8 @@ setup-nvidia-applicable() { is-linux && has-nvidia-gpu; }
 
 setup-nvidia-kms-applicable() { is-gentoo && has-nvidia-gpu; }
 
+setup-nvidia-powermgmt-applicable() { is-gentoo && has-nvidia-gpu && has-battery; }
+
 setup-desktop-services-applicable() { is-gentoo; }
 
 setup-hyprlock-pam-applicable() { is-gentoo && command -v hyprlock &> /dev/null; }
@@ -327,6 +329,33 @@ regenerate-grub-cfg() {
   fi
   sudo mv -f "$new_cfg" "$cfg" \
     || { bootstrap_error "Failed to move $new_cfg into place" "Run: sudo mv $new_cfg $cfg"; return 1; }
+}
+
+# Let the nvidia GPU power off when idle (Runtime D3). By default it stays on from
+# boot on a laptop, even with nothing using it, which costs battery and heat. It
+# takes both files: the modprobe option turns RTD3 on in the driver, and the udev
+# rule lets the kernel suspend the device. 0x02 needs Turing or newer; where the
+# hardware doesn't support it, the driver leaves it off.
+#
+# nvidia isn't in the initramfs, so no dracut run is needed, only a reboot.
+setup-nvidia-powermgmt() {
+  is-gentoo || return 0
+  substep "Letting the nvidia GPU power down when idle..."
+  local pair changed=0
+  for pair in \
+    "etc/modprobe/juliet-nvidia-pm.conf:/etc/modprobe.d/juliet-nvidia-pm.conf" \
+    "etc/udev/80-juliet-nvidia-pm.rules:/etc/udev/rules.d/80-juliet-nvidia-pm.rules"; do
+    install-system-file "$JULIET_DIR/${pair%%:*}" "${pair#*:}"
+    case $? in
+      0) changed=1 ;;
+      2) return ;;
+    esac
+  done
+  if (( changed )); then
+    notice "Reboot to let the nvidia GPU power down when idle."
+  else
+    unchanged "already set"
+  fi
 }
 
 # Gentoo enables nothing on install, and its packages don't apply systemd
